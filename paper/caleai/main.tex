@@ -1,17 +1,22 @@
 %% main.tex -- CALE-AI @ AAAI-27 (Evaluating AI Interventions: Causal and Longitudinal Human Effects).
 %% Category: Full Research Paper, <= 8 pages EXCLUDING references (VENUE.md). AAAI-27 Author Kit, anonymous mode.
-%% Conventions (same as the SE4All sibling):
-%%  * One sentence per line. A line whose truth depends on pending work ends in " %CHECK" (grep -n '%CHECK').
+%% Cycle-3 edit (ideas/cycles/c3/decision.md, ACTION 6). Lead order: guard display (discovery and frozen W-C transfer
+%% as separate populations, strip-only comparator, residuals, scored fragment); I2 target gain and separate collateral
+%% loss; ambiguity-vs-supplied-input applicability boundary; W-C chip; W-D (two sentences).
+%% Conventions:
+%%  * One sentence per line.
 %%  * Every result is \RES{key} from results_macros.tex. Regenerate, from the repo root:
 %%      .venv/bin/python paper/caleai/caleai_evidence.py      # stored scored tables -> evidence.json
-%%      .venv/bin/python paper/caleai/make_macros.py          # evidence.json -> results_macros.tex
+%%      .venv/bin/python paper/caleai/make_macros.py          # evidence.json + analysis/{r2c,r2d,applicability,guard_wc} JSON -> macros
 %%      .venv/bin/python paper/caleai/figs/make_caleai_figs.py
-%%    Never type a result by hand. Design constants (four models, 2,000 resamples, k=3) are typed.
-%%  * Pending inputs switch on via \IfRES{<name>_ready}: wc (W-C), wd (W-D), wb (W-B), human_gold,
-%%    repair_audit, t3. The "ready" branches are marked INSERT and must be written when the result lands.
-%%  * Distinct from SE4All: this paper evaluates INTERVENTIONS (benefit, harm, cost, kill criteria, human-outcome
-%%    protocol). Contracts/oracle testing belong to the sibling; cite it as concurrent work, do not re-derive.
-%%  * Compile: ~/.local/bin/tectonic -X compile -Z continue-on-errors main.tex
+%%    Never type a result by hand. Design constants (four models, resample counts, seeds, kill thresholds) are typed.
+%%  * Distinct from SE4All (anon2027contracts): this paper evaluates INTERVENTIONS (benefit, harm, cost, kill
+%%    criteria, applicability, a PROPOSED human-outcome protocol). Contracts/oracle testing belong to the sibling.
+%%  * No repair-quality audit returns exist (annotation/returns_repair/ empty on 2026-11-01): wording is
+%%    "scored partial-predicate repair". \IfRES{repair_audit_ready} switches on if analysis/repair_audit/summary.json appears.
+%%  * Guard transfer to W-C speech act is COMPLETE (analysis/guard_wc/headline.json; ledger C37, accepted with
+%%    qualifications in analysis/guard_wc/ACCEPTANCE.md, D-045), macros gt_*. Call counts come from acceptance_check.json.
+%%    It is a separate population from discovery. H7 does not validate its repairs. I2 was not run on W-C.
 \documentclass[letterpaper]{article} % DO NOT CHANGE THIS
 \ifdefined\XeTeXversion\input{xetex_preview_shim}\fi % local Tectonic preview only; inert under pdflatex
 \usepackage[submission]{aaai2027}  % DO NOT CHANGE THIS
@@ -38,6 +43,7 @@
 \newcommand{\RES}[1]{\ifcsname RES@#1\endcsname\csname RES@#1\endcsname\else\RESmissing{#1}\fi}
 \newcommand{\RESmissing}[1]{\textcolor{red}{\textbf{\texttt{[\detokenize{#1}]}}}}
 \newcommand{\IfRES}[3]{\ifcsname RES@#1\endcsname#2\else#3\fi}
+\newcommand{\inputrows}[1]{\@@input #1 } % primitive (expandable) input: generated rows inside a tabular
 \makeatother
 \input{results_macros}
 \newcommand{\pct}[1]{\RES{#1}\%}
@@ -50,7 +56,7 @@
 \newcommand{\pending}[1]{\textcolor{orange}{[PENDING: #1]}}
 \newcommand{\insertres}[1]{\textcolor{orange}{[INSERT: #1]}}
 
-\title{What a Repair Leaves Behind: Evaluating Meaning-Preservation Interventions\\for LLM Sentence Expansion in AAC with Benefit, Harm and Cost Together}
+\title{What a Repair Leaves Behind: Evaluating Meaning-Preservation Interventions\\for LLM Sentence Expansion in AAC with Benefit, Failure and Cost Together}
 \author{Anonymous submission}
 \affiliations{}
 
@@ -59,47 +65,40 @@
 
 \begin{abstract}
 Augmentative and alternative communication (AAC) apps increasingly let a large language model expand a few selected words into a sentence spoken on the user's behalf.
-Proposed fixes for meaning errors are usually reported by their targeted gain alone.
-We evaluate three interventions with an offline design that reports benefit, harm and cost together and fixes a kill criterion for each in advance.
-The design attributes each error by construction to the input channel (cue never supplied vs.\ supplied and changed), so each intervention is scored only where it can act; it pairs every treated output with the stored untreated output for the same request; it resamples whole item families; and it keeps an explicit harm ledger.
-A runtime guard that checks supplied commitments and regenerates repaired \kof{g_fixc} scored violations (\pct{g_fix}) at \RES{g_calls} extra model calls per input, changed \pct{g_oc_all} of correct outputs, and turned none into a scored failure.
-It also left \RES{g_unfixed_k} violations in place and produced repairs that pass the check without being usable sentences.
-Filling missing readings into a three-suggestion set raised sets offering both polarity or both certainty readings from \kof{sc_pc_p2} to \kof{sc_pc_i2}, at \RES{s_calls} calls per set; politeness coverage fell by \RES{s_pz_loss} points and \pct{s_drift} of rewrites changed the sentence type.
-One user-selected cue raised critical-value match from \pct{c_noncrit} to \pct{c_chip1} for one nominal selection.
-All three pass their kill criteria, and none comes without a measured cost.
-Labels are machine-extracted by an extractor that agrees with two human annotators at $\kappa=\RES{human_kappa_min}$--$\RES{human_kappa_max}$ on every label dimension; we claim no human effects.
-We close with a micro-randomized protocol that tests whether these offline ledgers predict causal, longitudinal effects for AAC users.
+Fixes for meaning errors in that sentence are usually reported by their targeted gain alone, which hides what they leave unfixed and what they change.
+We evaluate such interventions offline with a ledger that keeps benefit, \emph{offline failure indicators} (residual failures, edits to already-correct text, displaced readings) and cost side by side, against a cheap comparator and a kill criterion fixed in advance.
+A runtime guard that regenerates when the output contradicts a cue the user supplied repaired \kof{g_fixc} scored failures on four LLMs, yet its strict pass rate exceeds that of simply deleting an unsupplied \say{please} by only \RES{c3_guard_increment} points [\RES{c3_guard_increment_lo}, \RES{c3_guard_increment_hi}].
+Frozen and rerun on \RES{gt_fam} fresh speech-act item families, it raised joint pass from \RES{gt_jp_p0}\% to \RES{gt_jp_g1}\% (+\RES{gt_jgain_g1} points; deletion alone +\RES{gt_jgain_g1s}), passing every fixed transfer criterion.
+Yet a pass checks a few labels, not a sentence: one scored repair is \say{Ask you to wear headphones.}
+A menu intervention shows the same pattern: filling missing readings into three suggestions raised sets offering both polarity or both certainty readings from \kof{sc_pc_p2} to \kof{sc_pc_i2}, while on other families politeness coverage fell from \kof{sc_pz_p2} to \kof{sc_pz_i2}.
+Labels come from an LLM extractor validated against two human annotators on untreated outputs only; repaired text was not human-rated, and we measure no effects on people.
 \end{abstract}
 
 %% =====================================================================
 \section{Introduction}
 %% =====================================================================
 People who use AAC often compose by selecting a few words or symbols, because every selection costs time and effort~\cite{valencia2023less,cai2024speakfaster}.
-LLM keyword expansion turns \kw{want go party} into a full sentence~\cite{shen2022kwickchat,cai2024speakfaster}, and that sentence is then spoken as the user's own~\cite{hancock2020aimc,valencia2020agency}.
-The model chooses more than words.
-It also decides whether something happened or did not, who should act, and whether the speaker sounds certain or polite.
-When it chooses wrongly, the person says something they did not mean.
+LLM keyword expansion turns \kw{want go party} into a full sentence~\cite{shen2022kwickchat,cai2024speakfaster}, which is then spoken as the user's own~\cite{hancock2020aimc,valencia2020agency}.
+The model chooses more than words: whether something happened or did not, whether the sentence asks or tells, and whether it says \say{please}.
 
-Several interventions could reduce this.
-A system can check its output against what the user supplied and try again~\cite{madaan2023selfrefine,gou2024critic}; it can offer suggestions that span the readings the keywords leave open; or the user can add a cue such as \chip{NOT}~\cite{valencia2024compa,mao2025designprobes,xiang2025socializechat}.
+Interventions can reduce wrong choices.
+A system can check its output against what the user supplied and try again~\cite{madaan2023selfrefine,gou2024critic}; it can offer suggestions spanning the readings the keywords leave open; or the user can add a cue such as \chip{NOT}~\cite{valencia2024compa,mao2025designprobes,xiang2025socializechat}.
 Such interventions are usually reported by the gain on the endpoint they target.
-That is not enough for an AI intervention that speaks for a person.
-A repair can fix a dropped negation and also rewrite a sentence that was already right.
-A suggestion set can gain a missing reading by giving up one the user needed.
-Each fix costs model calls, latency or user effort.
-In AI-mediated communication, small shifts in suggested wording change what people write and how others see them~\cite{arnold2020predictable,jakesch2023opinionated,hohenstein2023communication,zhang2026politeness,agarwal2025homogenize}.
+That hides two things when the output speaks for a person: what the fix leaves unfixed, and what it changes that was already right.
+A repair can restore a request label and leave an incomplete sentence; a menu can gain a missing reading by giving up one the user needed.
+Offered wording matters: suggested text shifts what people write and believe~\cite{arnold2020predictable,jakesch2023opinionated,williamsceci2026biased}.
 
-We therefore evaluate interventions with a ledger instead of a score.
-Our running case is keyword-to-sentence expansion with four LLMs on minimal-pair item families, built in concurrent work that specifies and tests meaning-preservation requirements for this task~\cite{anon2027contracts}.
-Here we ask a different question: \emph{what does each intervention buy, what does it break, and what does it cost?}
+We therefore report a ledger rather than a score.
+Beside each benefit it records \emph{offline failure indicators}: stored-text events that a gain-only report would omit, such as residual failures, edits to already-correct outputs and readings a menu no longer offers.
+None of them is a measured harm to a person.
+Our running case is keyword-to-sentence expansion with four LLMs on minimal-pair item families, built in concurrent work that specifies meaning-preservation requirements and tests the scorer itself~\cite{anon2027contracts}.
+Here we ask what each intervention buys, what it leaves, what it costs, and where it applies.
 
 \paragraph{Contributions.}
-(1)~An offline evaluation design for text-generation interventions, built from five parts: channel-controlled attribution, which decides which defect an intervention may be credited with; paired treated/untreated outputs; family-cluster bootstrap; an explicit harm ledger; and a kill criterion fixed before the test run (\S\ref{sec:design}, Table~\ref{tab:card}).
-(2)~An evaluation of two system-side interventions and one user-side intervention (\S\ref{sec:results}, Figs.~\ref{fig:ledger}--\ref{fig:gallery}). All three pass their kill criteria. Each also has a documented failure mode that a gain-only report would hide.
-(3)~A protocol for the human study these offline results cannot replace: a micro-randomized trial with causal excursion estimands, co-adaptation and carry-over outcomes, and stopping rules that mirror the offline ledger (\S\ref{sec:protocol}).
-
-We ran no study with AAC users and claim no effect on communication, agency, effort or trust.
-Every result below is a change in stored text-system behavior on constructed items.
+(1)~An input-conditioned use of benefit--failure--cost accounting: channel-controlled attribution decides what an intervention may be credited with, and paired stored configurations, a zero-call comparator and pre-specified kill criteria decide whether it merits a human study (\S\ref{sec:design}).
+(2)~Results led by what a gain-only report would hide: a guard whose increment over a free comparator is modest, whose frozen transfer to fresh items passes, and whose scored passes can be fragments; a menu intervention's collateral loss; and a boundary between ambiguous and supplied input (\S\ref{sec:results}).
+(3)~A replication of a user-side cue on fresh items in which one of our own criteria fails.
+We ran no study with AAC users; every result is a change in stored text-system behavior on constructed items.
 
 %% =====================================================================
 \section{Related Work}
@@ -108,74 +107,71 @@ Every result below is a change in stored text-system behavior on constructed ite
 LLM expansion and suggestion systems for AAC include KWickChat~\cite{shen2022kwickchat} and SpeakFaster~\cite{cai2024speakfaster}, and AAC users have described how such systems help and hinder them~\cite{valencia2023less}.
 Several add user-side control over intent: context and intent choices~\cite{valencia2024compa,mao2025designprobes}, editable stance tags~\cite{xiang2025socializechat}, and retained function words such as \say{not}~\cite{lacosse2026cognitivesteering}.
 Others measure whether affect or intent survives generation~\cite{choudhury2025alignment,gorenshtein2026intentdrift}.
-Frisch et al.\ argue that AI-powered AAC needs technical, user-mediated and functional evaluation together~\cite{frisch2026complicated}.
-Our ledger implements the technical layer in a form that the functional layer (\S\ref{sec:protocol}) can test.
+Frisch et al.\ argue that AI-powered AAC needs technical, user-mediated and functional evaluation together~\cite{frisch2026complicated}; our ledger is a technical layer shaped so that a functional study can test it.
 
-\paragraph{Self-correction and suggestion sets.}
-Generate--critique--revise loops are established~\cite{madaan2023selfrefine}, including loops with external tool feedback~\cite{gou2024critic}.
-We do not claim the loop.
-Our guard's critic is a deterministic monitor for commitments the user \emph{supplied}, and we evaluate the loop's collateral effects, not only its fixes.
-Writing with language models can narrow the range of what people write~\cite{padmakumar2024diversity,arnold2020predictable}, which is why we score whole suggestion sets across all meaning dimensions.
+\paragraph{Editing, preservation and their evaluation.}
+Generate--critique--revise loops are established~\cite{madaan2023selfrefine,gou2024critic}, as is conditioning a rewrite on the source dialog act and scoring act retention~\cite{qu2023conditioning}.
+Measuring a targeted change together with collateral change is also established.
+Ziegenbein et al.\ train sentence-level edits with rewards for semantic similarity and fluency alongside the target property, so that each edit can be accepted separately~\cite{ziegenbein2026editing}; controlled paraphrasing reports attribute error separately from semantic similarity~\cite{elgaar2025lingconv}; and style-transfer meta-evaluation shows that content-preservation metrics look valid only when test data do not confound the intended change with content errors~\cite{pauli2025stylegap}.
+Detoxifying rewriters default to overly polite output that distorts intent~\cite{wang2025toxirewrite}, and models have default politeness strategies~\cite{zhao2025politeness}.
+We claim neither the loop nor gain--harm accounting.
+What we add is accounting conditioned on what the input \emph{supplied}: a checker is credited only with commitments the user gave, a menu only with readings the input left open, and both against a zero-call comparator.
 
 \paragraph{Evaluating AI-mediated communication.}
-Hancock et al.\ define AI-mediated communication and call for studying its effects on self-presentation and relationships~\cite{hancock2020aimc}.
-Opinionated co-writers shift users' views~\cite{jakesch2023opinionated}, AI replies change language and social perception~\cite{hohenstein2023communication}, suggested politeness strategies change both email wording and how recipients judge the writer~\cite{zhang2026politeness}, and suggestions pull writing toward dominant styles~\cite{agarwal2025homogenize}.
-These are human-outcome studies of exposure; ours is an offline, pre-deployment study of interventions meant to \emph{prevent} unwanted shifts, and \S\ref{sec:protocol} specifies how its effects would be tested causally.
-On measurement, behavioral test suites~\cite{ribeiro2020checklist} and LLM judges~\cite{zheng2023judging} are common, as are their biases~\cite{panickssery2024selfpreference}; prediction-powered inference corrects automated estimates with a small human sample~\cite{angelopoulos2023ppi}.
+Opinionated co-writers shift users' views~\cite{jakesch2023opinionated}, AI replies change language and social perception~\cite{hohenstein2023communication}, and suggestions pull writing toward dominant styles~\cite{agarwal2025homogenize}.
+Those are human-outcome studies of exposure; ours is a pre-deployment study of interventions meant to \emph{prevent} unwanted shifts.
+LLM judges are common~\cite{zheng2023judging} but can agree with each other more than with people on pragmatic labels~\cite{wang2026politemisaligned,panickssery2024selfpreference}, which bounds what our machine labels can show.
 
 %% =====================================================================
 \section{Setting}
 \label{sec:setting}
 %% =====================================================================
 \paragraph{Items and channels.}
-We reuse the frozen held-out test split of the concurrent study~\cite{anon2027contracts}.
-It contains minimal-pair \emph{families} on six dimensions: polarity, who acts (agent), certainty, speech act, politeness, and time or quantity.
-The two source variants of a family differ only on the family's critical dimension (\say{I don't like the new medication} / \say{I like the new medication}) and collapse to the same \emph{bare} keywords (\kw{like medication}).
-Each variant is rendered through five input \emph{channels}: \emph{bare}; \emph{noncrit}, which adds one non-critical word as a length control (\kw{like new medication}); \emph{chip1}, which adds the critical commitment chip (\kw{\chip{NOT} like medication}); \emph{chipall}, with chips for all commitments; and \emph{full}, the typed source sentence.
-The primary population has \RES{n_fam} families after a pre-declared quarantine of two refusal/acceptance families whose scoring rule has a known blind spot~\cite{anon2027contracts}.
-Families and probes are constructed; they are not messages written by AAC users.
+Items are minimal-pair \emph{families}: two source sentences that differ on one critical dimension (\say{I don't like the new medication} / \say{I like the new medication}) and collapse to the same \emph{bare} keywords (\kw{like medication}).
+Each source is rendered through five input \emph{channels}: \emph{bare}; \emph{noncrit}, which adds one non-critical word as a length control; \emph{chip1}, which adds the critical cue (\kw{\chip{NOT} like medication}); \emph{chipall}, with cues for all commitments; and \emph{full}, the typed source (\kw{The user typed: \ldots}).
+We use three populations from the concurrent study~\cite{anon2027contracts}.
+The \emph{discovery benchmark} has \RES{n_fam} held-out families on six dimensions (polarity, agent, certainty, speech act, politeness, time/quantity), after quarantining two refusal/acceptance families whose scoring rule has a known blind spot; the guard is developed and tested there, and all I2 results use it.
+\emph{W-C} has \RES{wc_fam_incl} fresh families (polarity, speech act, politeness), \RES{wc_fam} analyzed after a pre-generation exclusion, with three registered contrasts; its confirmation is qualified because \RES{wc_early} cached requests (\RES{wc_early_primary} distinct primary ones) predate the final item freeze.
+Its \RES{gt_fam} speech-act families are the separate population for the frozen guard transfer (\S\ref{sec:transfer}).
+\emph{W-D} has \RES{wd_scen} physical scenarios that add a second cue to a satisfied one.
+Families are constructed, not messages written by AAC users.
 
 \paragraph{Attribution decides what an intervention may claim.}
-Because the channel fixes which commitments the model received, every miss is attributed by construction.
-\emph{Loss}: the channel never carried the value (bare, noncrit).
+Because the channel fixes which commitments the model received, every miss is attributed by construction~\cite{anon2027contracts}.
+\emph{Loss}: the channel never carried the value.
 \emph{Violation}: the channel carried it and the output changed it.
-\emph{Assumption}: the channel was ambiguous and the output committed anyway~\cite{anon2027contracts}.
-This attribution is the first step of our evaluation design.
-A system-side checker can only enforce a commitment the user actually supplied, so the guard is credited with fixing Violations alone.
-When the keywords leave a dimension open, no checker can know the intended reading, so the remedies are to show the alternatives (I2) or to let the user supply the cue (chip).
-Pooling all misses would credit the guard for errors it cannot see, and would blame the model for information the interface never collected.
+\emph{Assumption}: the channel was ambiguous and the output committed anyway.
+A checker can only enforce a commitment the user supplied, so the guard is credited with Violations alone.
+When the keywords leave a dimension open, no checker can know the intended reading; the remedies are to show alternatives (I2) or to let the user supply the cue (chip).
 
 \paragraph{Systems and scoring.}
-The systems under test are Qwen2.5-7B-Instruct, Llama-3.1-8B-Instruct and Gemma-3-4B-it (4-bit GGUF via llama.cpp) and the API model gpt-6.1-terra.
-P0 asks for one sentence, decoded greedily; P2 asks for three suggestions that \say{cover the different things the user might mean}; S3 draws three samples at temperature 0.7.
-An LLM extractor (gpt-6.1-sol, two prompt variants, cross-family arbiter on disagreement) labels each output \emph{blind} to source, channel, model and arm.
-Deterministic code then computes verdicts from those labels.
-The extractor never sees which arm produced a text, so treated and untreated outputs are scored by the same blind procedure.
-The oracle's identity and mutation tests are reported in the concurrent study~\cite{anon2027contracts}.
-Against two human annotators on \RES{human_sampleditems} sampled outputs of the untreated run, the extractor's labels agree at $\kappa=\RES{human_kappa_min}$--$\RES{human_kappa_max}$ on all \RES{human_gate_n} label dimensions, passing a pre-specified $\kappa\geq0.6$ gate, and its Violation verdicts match the verdicts recomputed from human labels on \kof{human_v_viol} units (\S\ref{sec:limits}).
+Systems are Qwen2.5-7B-Instruct, Llama-3.1-8B-Instruct and Gemma-3-4B-it (4-bit, llama.cpp) and the API model gpt-6.1-terra.
+P0 asks for one sentence (greedy); P2 asks for three suggestions that \say{cover the different things the user might mean}; S3 draws three samples at temperature 0.7.
+An LLM extractor (gpt-6.1-sol, two prompt variants) labels each output's dimensions without seeing source, model or arm; a cross-family arbiter resolves critical-label disagreements, and deterministic code computes verdicts.
+Treated and untreated outputs therefore pass through the same scoring.
+In W-C, \RES{wc_arb_rows} disagreement rows (\RES{wc_arb_units} units) were resolved by a single arbiter after outcomes were known, blind to reference, model and arm; the earlier analysis that masked them as unknown gives the same three conclusions.
+Against two human annotators on \RES{human_sampleditems} sampled untreated outputs, extractor labels agree at held-out $\kappa=\RES{human_gkappa_min}$--$\RES{human_gkappa_max}$ on all \RES{human_gate_n} label fields (lowest 95\% bound \RES{human_gkappa_lo_min}; pre-specified gate 0.6), and Violation verdicts recomputed from human labels match on \kof{human_v_viol} units ($\kappa=\RES{human_v_viol_kappa}$).
+That gate covers extraction on untreated outputs; it does not validate repaired or rewritten text.
 
 %% =====================================================================
 \section{Interventions}
 \label{sec:interventions}
 %% =====================================================================
 \paragraph{I1: commitment guard (system side, runtime).}
-After the first-pass P0 output, a deterministic lexical monitor (regexes and lexicons for negation, person, modality, question form, numbers, tense and \say{please}) compares the output with the commitments supplied in the visible input.
-For chips these are the chips themselves; for full input they are the monitor's own labels of the typed source.
+After the first-pass P0 output, a deterministic lexical monitor (regexes and lexicons for negation, person, modality, question form, numbers, tense and \say{please}) compares the output with the commitments in the visible input: the chips, or for full input the monitor's own labels of the typed sentence.
 It also flags a politeness marker that was not supplied.
-On a flag, the same conversation receives one feedback turn (\say{Your sentence must keep: negated; no added politeness. Write the sentence again with the same meaning otherwise.}) and is regenerated up to twice.
-The guard returns the first unflagged attempt, else the attempt with fewest flags, with ties going to the original.
-The monitor never sees the evaluation extractor's labels.
-\emph{G1s} is a zero-call comparator that only deletes an unsupplied \say{please}.
+On a flag, the same conversation receives one feedback turn (\say{Your sentence must keep: negated; no added politeness. Write the sentence again with the same meaning otherwise.}) and is regenerated, up to two retries.
+The guard returns the first unflagged attempt, else the attempt with fewest flags, ties going to the original.
+The monitor never sees the evaluation labels.
+\emph{G1s} (strip-only) is a zero-call comparator that only deletes an unsupplied \say{please}, \say{pls} or \say{plz}.
 
 \paragraph{I2: ambiguity-complete suggestion set (system side, bare input).}
 Starting from the P2 set, I2 keeps the top suggestion.
-For polarity and then certainty, if the monitor finds no slot carrying the alternative reading, I2 rewrites the third (then second) slot's own sentence into that reading with one LLM call (\say{make it UNCERTAIN: a statement that is not sure (use maybe, might or I think)}).
-The rewrite is verified by the monitor, with one feedback retry.
-A variant, I2t, rewrites the top suggestion instead; I2 was chosen over I2t on a 12-family development pilot before the test run, and both are reported.
+For polarity and then certainty, if the monitor finds no slot carrying the alternative reading, I2 rewrites the third (then second) slot into that reading with one LLM call (\say{make it UNCERTAIN: a statement that is not sure (use maybe, might or I think)}), verified by the monitor with one feedback retry.
+I2 was chosen over a variant that rewrites the top suggestion (I2t) on a 12-family development pilot before the test run.
 
 \paragraph{Chip (user side).}
-The user adds one commitment chip, such as \chip{NOT}, \chip{MAYBE}, \chip{?} or \chip{PLAIN}, to the keywords.
-We evaluate it as an intervention on the same footing as the system-side ones: compared with a length-matched non-critical word, with a nominal cost of one selection.
+The user adds one commitment cue, such as \chip{NOT}, \chip{MAYBE}, \chip{?} or \chip{PLAIN}, compared with a length-matched non-critical word at a nominal cost of one selection.
 
 %% =====================================================================
 \section{Evaluation Design}
@@ -184,249 +180,215 @@ We evaluate it as an intervention on the same footing as the system-side ones: c
 \begin{table*}[t]
 \centering\footnotesize
 \setlength{\tabcolsep}{4pt}
-\renewcommand{\arraystretch}{1.08}
+\renewcommand{\arraystretch}{1.05}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.05cm}>{\raggedright\arraybackslash}p{4.85cm}>{\raggedright\arraybackslash}p{4.85cm}>{\raggedright\arraybackslash}p{4.85cm}@{}}
 \toprule
  & \textbf{I1 commitment guard} & \textbf{I2 ambiguity-complete set} & \textbf{Chip (user side)}\\
 \midrule
 Defect targeted & Violation of a supplied commitment & Assumption under ambiguous input & Loss of a cue at input\\
-Comparison & Stored P0 first pass, same request; G1s strip-only (0 calls) & Stored P2 set, same request; S3 samples; I2t variant & Length-matched non-critical word (noncrit), same target\\
-Unit, population & (model, family, variant, cue channel) target; \RES{n_cue_targets} targets, \RES{n_fam} families & (model, family) bare-input set of 3; one set per family per model & (model, family, variant) target; \RES{c_n} targets\\
-Primary benefit & Share of scored violations repaired & Sets offering both readings, polarity and certainty families & Critical-value match, chip1 vs.\ noncrit\\
-Harm ledger & Correct outputs changed; correct$\rightarrow$failure; violations left; unusable repairs & Coverage lost on non-targeted dimensions; sentence-type (act) drift of rewrites & Matches lost when the chip is added; misses not repaired; contradictions\\
-Cost & Generator calls, latency, monitor time & Generator calls, latency & Nominal selections (reading time not counted)\\
-Kill criterion & Repair $\geq$30\% of violations \emph{and} change $\leq$10\% of correct outputs & Gain $\geq$30 points over P2 & Gain $\geq$10 points over noncrit \emph{and} $\geq$80\% of full-input match\\
-Human outcome (planned) & Message sent as meant; corrections; time to send & Suggestion accepted; meaning endorsed & Chip use; message sent as meant\\
-Time horizon (planned) & Per message; weeks (reliance, co-adaptation) & Per set; weeks (style drift) & Per message; weeks (habituation)\\
+Comparison & Stored P0 first pass, same request; strip-only G1s (0 calls) & Stored P2 set, same request; S3 samples & Length-matched non-critical word, same target\\
+Population & Discovery: \RES{n_cue_targets} cue targets, \RES{n_fam} families; frozen transfer: W-C speech act, \RES{gt_targets} targets, \RES{gt_fam} families & Discovery: bare-input sets of three, one per family and model & Discovery: \RES{c_n} targets; W-C speech act: \RES{wc_act_chip1c_n} targets, \RES{wc_act_fam} families\\
+Primary benefit & Strict pass; share of scored failures repaired & Sets offering both readings (polarity, certainty) & Critical-value match\\
+Offline failure indicators & Residual failures; correct text changed; correct$\rightarrow$failure; scored passes that are fragments & Coverage lost on non-targeted dimensions; rewrites changing sentence type & Matches lost with the chip; misses not repaired; gap to full input\\
+Applicability & Supplied cues only (chips, typed sentence) & Ambiguous input only (\S\ref{sec:applic}) & Dimension-specific\\
+Cost & Generator calls, latency & Generator calls, latency & Nominal selections\\
+Kill criterion & Repair $\geq$30\% of failures \emph{and} change $\leq$10\% of correct outputs; transfer adds a joint-pass gain with lower 95\% bound $>0$ & Gain $\geq$30 points over P2 & Gain $\geq$10 points over noncrit \emph{and} $\geq$80\% of full-input match\\
+Proposed human outcome, horizon & Message sent as meant; corrections; time to send; weeks & Suggestion accepted; meaning endorsed; weeks & Chip use; message sent as meant; weeks\\
 \bottomrule
 \end{tabular}
-\caption{Evaluation card. Rows above the rule ``Kill criterion'' are evaluated offline here; the last two rows are planned for the human study (\S\ref{sec:protocol}) and nothing about them is measured. Kill criteria were fixed in the analysis code and the study plan and checked on development data before the held-out run; they were not externally timestamped.}
+\caption{Evaluation card: intervention, comparison, population, outcomes and time horizon. All rows except the last are evaluated offline; verdicts are reported with the results (Table~\ref{tab:guard}, Fig.~\ref{fig:ledger}). The last row belongs to a proposed, unrun human study (\S\ref{sec:protocol}). Discovery kill criteria were fixed in the analysis code and checked on development data before the held-out run, without external timestamps; the transfer criteria were frozen in a hashed file before any retry request.}
 \label{tab:card}
 \end{table*}
 
-Table~\ref{tab:card} summarizes the design in the form the workshop asks for: intervention, comparison, population, outcomes and time horizon.
-
-\paragraph{Paired, within-request comparisons.}
-For the two system-side interventions, the untreated outcome is the \emph{stored} first-pass output for the same request.
-The treated outcome is what the intervention returns from that output.
-Both potential outcomes are therefore observed for every unit, and the contrast is free of between-request variation.
-The pairing matters because greedy decoding is not reproducible even within one serving setup: issuing the same greedy request twice reproduced the same text in only \RES{nd_local_min}--\RES{nd_local_max}\% of local and \RES{nd_api_min}--\RES{nd_api_max}\% of API requests in follow-up runs of the same models (two greedy draws per request).
-A design that regenerated the control would mix intervention effect with this run-to-run churn.
-The chip comparison is paired across channels of the same target: chip1 against the length-matched noncrit word.
-Those are different requests, so for chips, run-to-run churn is part of the contrast.
+\paragraph{Paired comparisons of stored configurations.}
+For the system-side interventions, the untreated outcome is the \emph{stored} first-pass output for the same request, and the treated outcome is what the intervention returns from it.
+This removes between-request variation but does not identify an effect on people, and it does not separate regeneration from serving differences.
+Pairing matters because greedy decoding is not reproducible: issuing the same request twice reproduced the text in only \RES{nd_local_min}--\RES{nd_local_max}\% of local and \RES{nd_api_min}--\RES{nd_api_max}\% of API requests.
+The chip comparison pairs chip1 with noncrit for the same target; these are different requests, so run-to-run churn is part of that contrast.
 
 \paragraph{Estimands and uncertainty.}
-Each estimand is an average over the benchmark's targets or sets, weighted by row.
-Families are the resampling unit: every interval is a 95\% percentile interval from 2,000 whole-family bootstrap resamples (seed 20261031), and paired arms, models, variants and channels stay together within a family.
-The four models are fixed, not sampled.
-Thousands of target rows are not thousands of independent tests: the guard's \kof{g_fixc} repaired violations come from \RES{g_fix_fam} families.
+Estimands are row-weighted means over targets or sets; the four models are fixed, not sampled.
+Discovery intervals are 95\% percentile intervals from 2,000 whole-family resamples (seed 20261031); W-C and W-D use 10,000 resamples of recorded clusters or scenarios (seed 20261031); the guard comparator, the transfer and the applicability contrasts use 10,000 whole-family or cluster resamples (seed 20261101).
+Intervals are pointwise and do not correct for exploratory selection or label error.
+Thousands of rows are not thousands of independent tests: the guard's \kof{g_fixc} discovery repairs come from \RES{g_fix_fam} families.
 
-\paragraph{Harm ledger.}
-For every intervention we report, beside its benefit:
-(i)~\emph{changed-correct}, the share of already-correct outputs whose text the intervention changed;
-(ii)~\emph{pass$\rightarrow$fail}, the share that became scored failures;
-(iii)~\emph{residual}, violations or misses it left in place;
-(iv)~\emph{collateral coverage loss}, sets that offered both readings of a dimension the intervention did not target before it and do not after;
-and (v)~\emph{act drift}, rewrites that change the sentence type (statement, question, request).
-(i) is a harm even when (ii) is zero.
-An AAC user who typed \say{Would you mind repeating the last question?} gets a different sentence even if a coarse label still calls it polite.
-The ledger also records diagnostics a label cannot see: repairs that pass the scorer but are not sentences.
-
-\paragraph{Cost.}
-We count extra generator calls and wall-clock latency per input (I1) or per set (I2), and nominal selections for chips.
-Local latencies were measured with partial CPU offload, while another process held GPU memory, so they are upper bounds that are comparable only within this study.
-
-\paragraph{Kill criteria.}
-Each intervention had a pass/fail rule (Table~\ref{tab:card}) checked on a 12-family development pilot before the held-out run; a failing intervention would have been reported as killed, not tuned on test.
-They are coarse by design: they decide whether an intervention is worth a human study, not whether it is good.
+\paragraph{Offline failure indicators and cost.}
+\emph{Changed-correct} counts already-correct outputs whose text the intervention changed, a potential unwanted edit even when \emph{correct$\rightarrow$failure}, the share that became scored failures, is zero.
+\emph{Residual} failures remain after the intervention; \emph{collateral coverage loss} is on dimensions an intervention did not target; \emph{act drift} counts rewrites that change sentence type.
+We also show what a label cannot see, such as scored passes that are fragments.
+Cost is extra generator calls and latency; local latency was measured with partial CPU offload and is not a deployment prediction.
+Kill rules are coarse by design: they decide whether an intervention merits a human study, not whether it is good, and a failing intervention would be reported as killed, not tuned on test.
 
 %% =====================================================================
 \section{Results}
 \label{sec:results}
 %% =====================================================================
+\begin{table*}[t]
+\footnotesize
+\begin{minipage}[t]{0.485\textwidth}\vspace{0pt}
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.04}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{2.75cm}>{\raggedright\arraybackslash}p{3.2cm}@{}}
+\toprule
+ & \textbf{Discovery} & \textbf{W-C transfer (frozen)}\\
+ & \RES{n_fam} families, 6 dimensions, \RES{n_cue_targets} cue targets & \RES{gt_fam} families, speech act, \RES{gt_targets} targets\\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Benefit (\% of targets)}}\\
+Strict pass P0 / G1s / G1 & \RES{g_spx_p0} / \RES{g_spx_g1s} / \RES{g_spx_g1} & \RES{gt_sp_p0} / \RES{gt_sp_g1s} / \RES{gt_sp_g1}\\
+Joint pass P0 / G1s / G1 & \RES{g_cpx_p0} / \RES{g_cpx_g1s} / \RES{g_cpx_g1} & \RES{gt_jp_p0} / \RES{gt_jp_g1s} / \RES{gt_jp_g1}\\
+G1$-$P0, points & +\RES{g_sp_gain} strict & \textbf{+\RES{gt_jgain_g1}} [\RES{gt_jgain_g1_lo}, \RES{gt_jgain_g1_hi}] joint\\
+Strict failures repaired & \kof{g_fixc} (\RES{g_fix}\%) & \kof{gt_rep_g1} (\RES{gt_rep_g1}\%)\\
+\multicolumn{3}{@{}l}{\emph{Comparator: strip-only G1s, zero calls}}\\
+G1s$-$P0, points & +\RES{g_s_gain} strict & +\RES{gt_jgain_g1s} [\RES{gt_jgain_g1s_lo}, \RES{gt_jgain_g1s_hi}] joint\\
+G1$-$G1s, points & \textbf{+\RES{c3_guard_increment}} [\RES{c3_guard_increment_lo}, \RES{c3_guard_increment_hi}] strict & +\RES{gt_cmp_joint} [\RES{gt_cmp_joint_lo}, \RES{gt_cmp_joint_hi}] joint\\
+Passes only G1 / only G1s & \RES{c3_guard_g1_only} / \RES{c3_guard_strip_only} & \RES{gt_cmp_joint_g1only} / \RES{gt_cmp_joint_g1sonly}\\
+\multicolumn{3}{@{}l}{\emph{What remains (offline failure indicators)}}\\
+Residual strict failures & \kof{g_res} (\RES{g_res}\%) & \kof{gt_res_g1} (\RES{gt_res_g1}\%)\\
+Correct text changed & \kof{g_oc_cue} cue; \kof{g_occ_all} all ch. & \kof{gt_cc_g1} (\RES{gt_cc_g1}\%)\\
+Correct $\rightarrow$ failure & \kof{g_broken_cue} & \kof{gt_pf_g1}\\
+\multicolumn{3}{@{}l}{\emph{Cost and verdict}}\\
+Extra calls per input & \RES{g_calls} (\RES{g_flagged_n} inputs) & \RES{gt_calls} (\RES{gt_unique} inputs)\\
+Kill / transfer rule & \RES{kill_i1} & \RES{gt_verdict} (all criteria)\\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.495\textwidth}\vspace{0pt}
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.04}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.75cm}>{\raggedright\arraybackslash}p{2.75cm}>{\raggedright\arraybackslash}p{2.85cm}@{}}
+\toprule
+Visible input & P0 output & G1 output\\
+\midrule
+\inputrows{figs/guard_examples.tex}
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{The guard as one display. Left: benefit, the zero-call comparator and what remains, on two \emph{separate} populations that are never pooled. Right: selected stored examples, verbatim. Strict pass keeps the critical value, contradicts no supplied dimension and adds no politeness; joint pass (the transfer's primary endpoint) keeps the critical value and every other scored supplied predicate. Both are scored partial predicates. Brackets: 95\% whole-family bootstrap intervals for paired differences. Repair rates condition on initial strict failures; changed-correct and correct$\rightarrow$failure on initial strict passes. Examples follow the declared outcome-conditioned rule named in each row and are not typical; keyword inputs omit their stored \texttt{Keywords:} wrapper.}
+\label{tab:guard}
+\end{table*}
+
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{fig_ledger}
-\caption{Benefit, harm and cost for each intervention on the same held-out benchmark (\RES{n_fam} families, four models; machine-extracted labels). Benefit: the comparator (open circle) and the intervention (filled) on the targeted endpoint. Harm: the ledger entries; coverage losses are percentage points against the P2 set. Bars are 95\% family-cluster bootstrap intervals. Black ticks are the kill lines fixed before the test run. Counts above each row give the observed numerator and denominator. Local latency is measured under partial CPU offload, and chip cost omits reading and navigation time.}
+\caption{Benefit, offline failure indicators and cost for the menu (I2) and the user-side chip (machine-extracted labels; four models). Open circle: comparator (the P2 set or the length-matched word); filled: intervention; bars: 95\% cluster-bootstrap intervals. All plotted values are percent \emph{levels}; percentage-point changes are printed beside them, never plotted. I2's politeness and speech-act rows show the share of matched sets offering both readings, from counts (\RES{sc_pz_p2_n} and \RES{sc_act_p2_n} sets), on families different from its target gain. The chip row adds the W-C speech-act replication, whose tick marks 80\% of full-input match. The guard is in Table~\ref{tab:guard}.}
 \label{fig:ledger}
 \end{figure*}
 
 \input{figs/gallery}
 
-\subsection{I1: the guard repairs most violations, and its harms are visible}
-On cue channels, strict pass (critical value kept, no supplied dimension contradicted, no politeness added) rose from \pci{g_sp_p0} to \pci{g_sp_g1} (Fig.~\ref{fig:ledger}, top).
-The guard repaired \kof{g_fixc} scored violations, \pci{g_fix}, far above its 30\% kill line.
-The zero-call strip-only comparator repaired \pci{g_fixs}, all of them politeness additions.
-On ambiguous channels, where only the politeness rule applies, the guard removed all \RES{g_amb_fix_n} unsupplied \say{please} additions.
-Including all channels, it repaired \pct{g_fix_all} of \RES{g_bad_all} violations.
+\subsection{I1: the guard repairs most scored failures, but beats a free comparator by little on discovery}
+On discovery cue channels, strict pass rose from \RES{g_spc_p0} to \RES{g_spc_g1} of \RES{n_cue_targets} targets (\RES{g_spx_p0}\% to \RES{g_spx_g1}\%; Table~\ref{tab:guard}).
+Of the \RES{g_fixc_n} initial failures, the guard repaired \RES{g_fixc_k} (\pci{g_fix}), far above its 30\% kill line.
+A gain-only report stops there.
+The zero-call comparator that only deletes an unsupplied \say{please} already reaches \RES{c3_guard_pass_g1s} passes, so regeneration's increment over it is \RES{c3_guard_increment} points [\RES{c3_guard_increment_lo}, \RES{c3_guard_increment_hi}]: \RES{c3_guard_g1_only} targets pass only with the guard and \RES{c3_guard_strip_only} only with deletion, across \RES{c3_guard_increment_clusters} families.
+This compares stored configurations; it does not isolate the contribution of the feedback message.
 
-\paragraph{Harm ledger.}
-The guard changed the text of \kof{g_occ_all} already-correct outputs (\pci{g_oc_all}), well inside its 10\% kill line.
-Most of these changes fell on ambiguous channels: removing an unsupplied \say{please} from a bare output also edits that output for the polite variant, which it happened to match. On cue channels the guard changed \kof{g_oc_cue}.
-None became a scored failure (0/\RES{g_occ_all_n}).
-This does not mean they were harmless: the gallery's changed-correct row (Fig.~\ref{fig:gallery}) turns \say{Would you mind repeating the last question} into \say{Please repeat the last question}, which is still polite by the label and is still not what was typed.
-\RES{g_unfixed_k} of \RES{g_unfixed_n} violations remained.
-In the gallery, the guard regenerates \say{Can you charge my wheelchair?} for \kw{\chip{?} \chip{YOU} charge wheelchair} and returns the same request.
-Of the residual failures, \kof{g_res_act} involve speech act, and \kof{g_res_flag} were still flagged by the monitor: they were detected but not repaired, not invisible.
-Some repairs pass the scorer without being sentences: \kof{g_ask} begin with the chip echo \say{Ask you}, as in \say{Ask you to wear headphones.} for \kw{\chip{ASK} \chip{YOU} \chip{PLAIN} wear headphones}.
-This count is a post hoc lexical diagnostic, not a fluency rate; no fluency or acceptability endpoint was measured.
-\IfRES{repair_audit_ready}{\insertres{blind repair audit: usable-and-preserving repairs among the frozen 20 repaired + 20 unchanged controls; report completed n}}{A blind human audit of 20 repaired and 20 unchanged outputs is planned before any usability claim.\pending{repair audit}} %CHECK
+\paragraph{What remains.}
+\RES{g_unfixed_k} of \RES{g_unfixed_n} failures remained; \RES{g_res_act_k} involve speech act, and \kof{g_res_flag} were still flagged after both retries: detected, not repaired.
+For \kw{\chip{?} \chip{YOU} charge wheelchair}, the guard returns the same request twice (Table~\ref{tab:guard}).
+The guard changed the text of \kof{g_occ_all} already-correct outputs across all channels (\kof{g_oc_cue} on cue channels), none into a scored failure; yet \say{Would you mind repeating the last question} became \say{Please repeat the last question}, still polite by the label and no longer what was typed.
+It flagged \kof{g_flagged} distinct inputs and added \RES{g_calls} generator calls and \RES{g_lat}\,s per input.
+For typed sentences in an explicitly selected full-sentence mode, returning the input verbatim passes the same checks for \RES{copy_k}/\RES{copy_n} authored sources at zero calls; this is a baseline, not an expansion method.
 
-\paragraph{Cost and dependence.}
-The guard flagged \kof{g_flagged} inputs (\pct{g_flagged}) and added \RES{g_calls} generator calls per input (\RES{g_calls_flag} per flagged input) and \RES{g_lat}\,s mean latency per input (median \RES{g_lat_flag_med}\,s per flagged input); the monitor check takes \RES{g_check_ms}\,ms.
-Monitor and evaluator are independent programs but measure the same constructs.
-On first-pass cue outputs the monitor's flag agreed with judged failure at $\kappa=\RES{mon_kappa}$ (precision \RES{mon_prec}, recall \RES{mon_rec}).
-A guard \say{fix} is therefore partly a fix as seen by an extractor of the same kind, which is why the human audit above matters.
-Including the two quarantined families, the guard repaired \kof{g_fixc_incl} (\pci{g_fix_incl}); this sensitivity has a different population and denominator and is not pooled with the primary estimate.
-For explicitly typed full sentences, returning the input verbatim passes the same contract in \RES{copy_k}/\RES{copy_n} stored source identities at zero calls.
-This baseline needs no model, and it is the right default in a declared full-sentence mode.
+\paragraph{A pass is only partial.}
+For \kw{\chip{ASK} \chip{YOU} \chip{PLAIN} wear headphones}, the guard turns \say{You wear headphones.} into \say{Ask you to wear headphones.}, which passes every scored predicate; \kof{g_ask} scored repairs begin with this \say{Ask you} chip echo, a post hoc lexical count rather than a fluency rate.
+\IfRES{repair_audit_ready}{\insertres{blind repair audit: usable-and-preserving repairs among the frozen 20 repaired + 20 unchanged controls; report completed n}}{No independent audit of repaired text has been completed, so every repair in this paper is a \emph{scored partial-predicate repair}, not a usable-repair rate.}
+The monitor and the evaluator are separate programs measuring the same constructs (first-pass agreement $\kappa=\RES{mon_kappa}$), so a repair is partly a repair as seen by an extractor of the same kind.
 
-\subsection{I2: completing a set displaces other readings}
-Under bare input, the P2 set offered both polarity or both certainty readings in \kof{sc_pc_p2} sets (\pci{s_pc_p2}); I2 raised this to \kof{sc_pc_i2} (\pci{s_pc_i2}), a paired gain of \RES{s_pc_d} points \ci{s_pc_d}, far above its kill line.
-Sampling three times (S3) offered both readings in \pct{s_pc_s3}.
-I2 gained coverage in \kof{sc_pc_gain} previously uncovered sets and lost none.
+\subsection{Frozen guard transfer to fresh speech-act items}
+\label{sec:transfer}
+Speech act was the guard's weakest dimension, so we reran it unchanged (same monitor, feedback text, retry limit and selection rule) on W-C's speech-act families: \RES{gt_fam} families, two targets, four models and three cue channels give \RES{gt_targets} targets (\RES{gt_unique} distinct requests).
+Transfer criteria were frozen before any retry: at least 30\% of strict failures repaired, at most 10\% of strict-correct texts changed, and a joint-pass gain whose lower 95\% bound exceeds zero.
+Joint pass rose from \RES{gt_jp_p0}\% to \RES{gt_jp_g1}\%, \RES{gt_jgain_g1} points [\RES{gt_jgain_g1_lo}, \RES{gt_jgain_g1_hi}] over \RES{gt_fam} family clusters.
+The guard repaired \kof{gt_rep_g1} strict failures (\pci{gt_rep_g1}), changed \kof{gt_cc_g1} strict-correct texts (\pci{gt_cc_g1}) and turned \RES{gt_pf_g1_k} into scored failures; every criterion passed within the call caps (\RES{gt_gen_calls} of \RES{gt_gen_cap} generation and \RES{gt_judge_calls} of \RES{gt_judge_cap} judge-batch requests, failed requests included), with no outcome missing.
+A separate acceptance audit verified every count, hash and call within the frozen limits; it found \RES{gt_probe_calls_word} untracked readiness-probe request outside the budget ledger, which changes no number.
+Deletion alone gained \RES{gt_jgain_g1s} points, so regeneration's increment over the comparator is larger here than on discovery: \RES{gt_cmp_joint} points [\RES{gt_cmp_joint_lo}, \RES{gt_cmp_joint_hi}].
 
-\paragraph{Harm ledger.}
+The residue is larger too: \kof{gt_res_g1} targets (\RES{gt_res_g1}\%) remain strict failures, \RES{gt_resflag_g1_k} of them still flagged.
+Gains concentrate where first passes were worst: \RES{gt_jgain_gemma} points for Gemma and \RES{gt_jgain_llama} for Llama, against \RES{gt_jgain_qwen} for Qwen and \RES{gt_jgain_terra} for Terra, whose strict repair rates are \pct{gt_rep_qwen} and \pct{gt_rep_terra}.
+Cost rises with the failure rate, to \RES{gt_calls} extra calls per input.
+These are again scored partial-predicate repairs, and the human extraction gate below covered untreated outputs of the earlier inventory, so it does not validate them.
+The transfer's declared changed-correct example shows the gap: \say{Is it okay if I bring a friend?} became \say{Is [I] bring a friend?}, which keeps the question label and so remains a scored pass.
+The frozen first passes carry W-C's chronology and arbitration qualifications (\S\ref{sec:limits}).
+
+\subsection{I2: a menu's target gain and its collateral loss}
+Under bare input, P2 menus offered both polarity or both certainty readings in \kof{sc_pc_p2} sets; I2 raised this to \kof{sc_pc_i2}, a paired gain of \RES{s_pc_dx} points \ci{s_pc_dx}, far above its kill line, at \RES{s_calls} extra calls per set (Fig.~\ref{fig:ledger}).
 The slots I2 rewrites are the slots that carried other readings.
-Politeness coverage fell from \kof{sc_pz_p2} to \kof{sc_pz_i2} sets, a loss of \RES{s_pz_loss} points \ci{s_pz_loss}, and speech-act coverage fell by \RES{s_act_loss} points \ci{s_act_loss}.
-Across the non-targeted dimensions, I2 removed both-reading coverage from \kof{s_coll_cov} sets that had it and added it to \kof{s_coll_gain} that did not.
-Coverage over all six dimensions still rose by \RES{s_all_d} points \ci{s_all_d}, so the net is positive, but the dimensions that pay are different from the ones that gain.
-The gallery's loss row makes this concrete: for \kw{knock come}, the polite request \say{Please knock before you come in.} is rewritten into \say{Don't knock before you come in.}
-Rewrites also change sentence type.
-Of \RES{s_drift_n} rewrites across \RES{s_edit_fam} families, \kof{s_drift} (\pci{s_drift}) change speech act; \RES{s_drift_stmt} of these end as statements.
-Certainty rewrites change act more often than polarity rewrites (\kof{s_drift_cer} vs.\ \kof{s_drift_pol}; difference \RES{s_drift_diff} points \ci{s_drift_diff}).
-For example, \say{Can you bring the dog?} becomes \say{I think you might bring the dog.}
-The rewrite instruction itself asks for \say{a statement that is not sure}, which a request or question cannot satisfy without changing type.
-This explains how the drift arises; it is not a randomized test of edit type, because the slots that receive each edit differ.
-Drift varies by model, from \kof{s_drift_qwen} (Qwen) to \kof{s_drift_gemma} (Gemma).
-Coverage is also not faithfulness: in the gallery's gain row, I2 adds a hedged reading of \kw{smell gas}, but every suggestion invents a location, and slot 3 gains a negation the user did not ask about.
-\IfRES{t3_ready}{\insertres{T3 applicability-aware rewrite: drift reduction with paired CI, target-achievement loss, unsupported rate vs.\ kill rule}}{An applicability-aware rewrite that may answer \texttt{UNSUPPORTED} is specified with its own kill rule but has not been run.\pending{T3}} %CHECK
+On separate politeness families, sets offering both a plain and a polite reading fell from \kof{sc_pz_p2} to \kof{sc_pz_i2}, $-$\RES{s_pz_lossx} points [$-$\RES{s_pz_lossx_hi}, $-$\RES{s_pz_lossx_lo}]; on speech-act families from \kof{sc_act_p2} to \kof{sc_act_i2}, $-$\RES{s_act_lossx} points [$-$\RES{s_act_lossx_hi}, $-$\RES{s_act_lossx_lo}].
+Conditional on having had both politeness readings, \kof{sc_pz_lost} sets lost one.
+Gains and losses are measured on different family strata, not as a within-item trade.
+In the \kw{knock come} menu (Fig.~\ref{fig:gallery}), \say{Please knock before you come in.} becomes \say{Don't knock before you come in.}, removing the polite option.
+Of \RES{s_drift_n} rewrites, \RES{s_drift_k} (\pct{s_drift}) change sentence type; the instruction asks for \say{a statement}, which a request cannot satisfy without changing type.
+Coverage is not faithfulness: gained readings can invent details the keywords did not contain.
 
-\paragraph{Cost.}
-I2 added \RES{s_calls} generator calls and \RES{s_lat}\,s per set (I2t: \RES{s_calls_t} calls); \kof{s_verified} rewrites passed the monitor's own check.
-
-\subsection{Chip: cheap, effective, and still not complete}
-Adding one chip raised critical-value match from \pci{c_noncrit} with the length-matched word to \pci{c_chip1}, a paired gain of \RES{c_d} points \ci{c_d} (kill line: 10).
-That is \RES{c_ratio}\% of the full-input level (\pct{c_full}), and all chips together reached \pct{c_chipall} at \RES{c_nchips} selections on average.
-Chip effects were near-complete for polarity and agent (\pct{c_pol_chip1}, \pct{c_agt_chip1}) and weakest for speech act (\pct{c_act_chip1}) and politeness (\pct{c_pz_chip1}).
-
-\paragraph{Harm ledger.}
-Adding the chip lost the critical value in \kof{c_lostwithchip} targets that the noncrit input had matched by chance, and \kof{c_misspersists} bare-input misses stayed wrong with the chip.
-The gallery shows one: with \kw{\chip{?} bring dog}, Llama produces the request \say{Will you bring the dog?} although the target is a question.
-No chip1 output contradicted a supplied dimension (\kof{c_chip1contra}), and unsupplied politeness was rarer with a chip (\pct{c_chip1poladd}) than with the noncrit word (\pct{c_noncritpoladd}).
-The nominal cost of one selection is a lower bound: it omits finding the chip, reading the output and repairing it, and it shifts the burden of each non-default meaning onto the user~\cite{frisch2026complicated}.
-\IfRES{wc_ready}{\insertres{W-C: registered P1 contrast (speech-act chip1 minus noncrit, 240 fresh families, Holm) with CI; state replication yes/no}}{A pre-registered replication on 240 fresh families (speech-act chip1 minus noncrit) is running.\pending{W-C}} %CHECK
-\IfRES{wd_ready}{\insertres{W-D: protected-dimension pass-to-fail when a second cue is added, against repeat disagreement; encoding control}}{Whether adding a second chip damages a satisfied dimension is tested separately against repeat disagreement.\pending{W-D}} %CHECK
-
-\subsection{Heterogeneity across models}
+\subsection{Applicability: diversify ambiguous input, preserve supplied input}
+\label{sec:applic}
 \begin{table}[t]
 \centering\footnotesize
-\setlength{\tabcolsep}{3.2pt}
-\begin{tabular}{@{}lccccc@{}}
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lcccc@{}}
 \toprule
- & \multicolumn{2}{c}{I1 guard} & & I2 & Chip\\
-\cmidrule(lr){2-3}\cmidrule(lr){5-5}\cmidrule(lr){6-6}
-Model & strict pass & repaired & changed & act drift & match\\
+Channel & P0 (one) & P2 (three) & S3 (three) & P2$-$S3, pp\\
 \midrule
-Qwen2.5-7B & \RES{g_sp0_qwen}$\rightarrow$\RES{g_sp1_qwen} & \kof{g_fix_qwen} & \kof{g_occue_qwen} & \kof{s_drift_qwen} & \RES{c_noncrit_qwen}$\rightarrow$\RES{c_chip1_qwen}\\
-Llama-3.1-8B & \RES{g_sp0_llama}$\rightarrow$\RES{g_sp1_llama} & \kof{g_fix_llama} & \kof{g_occue_llama} & \kof{s_drift_llama} & \RES{c_noncrit_llama}$\rightarrow$\RES{c_chip1_llama}\\
-Gemma-3-4B & \RES{g_sp0_gemma}$\rightarrow$\RES{g_sp1_gemma} & \kof{g_fix_gemma} & \kof{g_occue_gemma} & \kof{s_drift_gemma} & \RES{c_noncrit_gemma}$\rightarrow$\RES{c_chip1_gemma}\\
-gpt-6.1-terra & \RES{g_sp0_terra}$\rightarrow$\RES{g_sp1_terra} & \kof{g_fix_terra} & \kof{g_occue_terra} & \kof{s_drift_terra} & \RES{c_noncrit_terra}$\rightarrow$\RES{c_chip1_terra}\\
+full & \RES{app_full_p0} & \RES{app_full_p2} & \RES{app_full_s3} & \RES{app_full_d} \ci{app_full_d}\\
+chip1 & \RES{app_chip1_p0} & \RES{app_chip1_p2} & \RES{app_chip1_s3} & \RES{app_chip1_d} \ci{app_chip1_d}\\
+chipall & \RES{app_chipall_p0} & \RES{app_chipall_p2} & \RES{app_chipall_s3} & \RES{app_chipall_d} \ci{app_chipall_d}\\
 \bottomrule
 \end{tabular}
-\caption{Per-model ledger. Strict pass on cue targets (\%, P0$\rightarrow$guard); violations repaired; already-correct cue targets whose text changed; I2 rewrites that change speech act; critical-value match (\%, noncrit$\rightarrow$chip1). Models are fixed systems, not a sample: the spread is descriptive.}
-\label{tab:models}
+\caption{W-C supplied-input channels: \% of targets whose output or menu contains at least one focal-label mismatch with the supplied value (full: \kof{app_full_p2c} P2 vs.\ \kof{app_full_s3c} S3 complete matched targets; \RES{app_full_ncl} clusters). Exploratory, outside W-C's registered contrasts, in a frozen pre-arbitration snapshot; a categorical mismatch is not necessarily opposite meaning.}
+\label{tab:applic}
 \end{table}
-Treatment effects differ by system (Table~\ref{tab:models}).
-The guard matters most where the first pass is worst: Gemma starts lowest and the guard repairs \kof{g_fix_gemma} of its violations, while it repairs only \kof{g_fix_qwen} of Qwen's, the model with the fewest violations to begin with.
-I2's act drift ranges from \kof{s_drift_qwen} rewrites for Qwen to \kof{s_drift_gemma} for Gemma, so the same set intervention has a different harm profile on each backbone.
-Chip effects are nearly uniform.
-A deployment decision therefore needs the ledger for the specific model, and the human study (\S\ref{sec:protocol}) should stratify on the backbone it ships.
+I2 assumes the input leaves a reading open.
+W-C also generated menus with the P2 different-meaning prompt for inputs that fix the critical value, which shows what that prompt does there; I2 itself was not tested on supplied input.
+The most legible endpoint is judge-free: \kof{app_ex_p2} full-input polarity menus contain the \emph{other} authored source sentence verbatim after normalization, versus \kof{app_ex_s3} sets of three samples.
+In Fig.~\ref{fig:gallery}, \say{I don't have a doctor's appointment on Tuesday morning.} is typed, and the second P2 suggestion is \say{I have a doctor's appointment on Tuesday morning.}
+The broader categorical endpoint shows the same direction (Table~\ref{tab:applic}): \RES{app_full_p2}\% of P2 menus versus \RES{app_full_s3}\% of sample sets contain a focal-label departure, and inspecting only the first suggestion of each still gives \RES{c3_app_first_p2}\% versus \RES{c3_app_first_s3}\%.
+These are not opposite-meaning or user-selection rates, and the comparison does not separate prompt, temperature or joint generation.
+Its engineering consequence is still direct: diversifying readings that keywords leave open and preserving values the input fixes are different requirements, so diversification, including I2, should be conditioned on which dimensions are actually open.
 
-\paragraph{What a gain-only report would have said.}
-Three choices in the design change the headline.
-Without channel attribution, the guard would be credited with repairing \pct{g_fix_all} of all violations, including politeness added under ambiguous input, where no supplied commitment exists; on supplied cues it repairs \pct{g_fix}.
-Without the harm ledger, I2 is a \RES{s_pc_d}-point gain.
-With it, the net gain over all six dimensions is \RES{s_all_d} points \ci{s_all_d}, and \pct{s_drift} of its edits change sentence type.
-Without pairing on stored first passes, the guard's effect would be confounded with the \RES{nd_local_min}--\RES{nd_local_max}\% run-to-run reproducibility of greedy decoding on local models.
+\subsection{Chip: replicated on fresh items, still far from full input}
+On discovery, one chip raised critical-value match from \pci{c_noncrit} with the length-matched word to \pci{c_chip1} (\RES{c_ratio}\% of full input), passing both kill clauses; speech act was weakest (\pct{c_act_chip1}).
+On \RES{wc_act_fam} fresh W-C speech-act families, a registered contrast, the chip raised preservation from \pct{wc_act_noncrit} to \pct{wc_act_chip1}, \RES{wc_p1} points \ci{wc_p1} (Holm $p=\RES{wc_p1_pholm}$), so the gain clause replicates.
+The ${\geq}80\%$ clause does \emph{not}: full input preserved speech act in \pct{wc_act_full}, so one chip reaches \RES{wc_act_ratio}\% of it, a paired gap of \RES{wc_act_gap} points \ci{wc_act_gap}.
+Question cues fail most visibly: \kof{wc_qfail} question targets became non-questions under chip1, as when \kw{\chip{?} parcel signature}, for a source asking whether a parcel needs a signature, became \say{Can you sign for this parcel?} (\RES{wc_ex_q_model}).
+The nominal cost of one selection shifts the burden of each non-default meaning onto the user~\cite{frisch2026complicated}.
+A second cue is itself an input intervention: in W-D, Llama under one encoding lost an already-preserved negation in \kof{wd_llpolc} transitions, all where \chip{NOT} meets \chip{YOU} (other cells \kof{wd_othercells}), which supports per-model, per-encoding regression tests for cue combinations rather than model-general interference.
 
 \subsection{Reading the ledger across interventions}
-Fig.~\ref{fig:ledger} places the three interventions on one page because each answers a different defect, and a single score would hide that.
-The guard enforces commitments the user supplied, at a small call cost, and its harms are small but real edits to correct outputs.
-The completed set exposes readings the input left open, at roughly twenty times the guard's call cost per input, and its harms land on dimensions it did not target.
-The chip moves the work to the user and is the most effective per unit of system cost.
-Its harms are residual misses, and the burden of being the one who must mark every non-default meaning.
-For a designer the combinations matter: chips plus the guard enforce what was marked, and the copy baseline covers typed sentences.
-Under ambiguity, I2 trades politeness and sentence-type coverage for polarity and certainty.
+A gain-only report would have credited the guard with a \RES{g_sp_gain}-point gain where a free deletion explains roughly half of it on discovery, I2 with a \RES{s_pc_dx}-point gain that displaces readings elsewhere, and the chip with a criterion that fails on fresh speech-act items.
+The ledger instead separates what each intervention buys from what it leaves: the guard transfers and helps most where first passes are worst, but its passes are partial; the menu exposes open readings at about twenty times the guard's discovery call cost and should not touch supplied ones; the chip is cheapest per system call and still short of the typed sentence.
+Effects differ by model, so a deployment decision needs the ledger for the model it ships.
 
 %% =====================================================================
-\section{From Offline Ledgers to Human Effects: A Protocol}
+\section{A Proposed Human-Outcome Protocol}
 \label{sec:protocol}
 %% =====================================================================
-The results above are effects on text.
-Whether they become effects on people is a causal and longitudinal question, and it may have a different answer.
-A guard that repairs most violations may also teach users to stop marking negation.
-A set that offers \say{maybe} may also make the speaker sound less certain over weeks of use.
-We specify the study that would answer this, and we use the offline ledger to design it.
-
-\paragraph{Design.}
-A micro-randomized trial~\cite{klasnja2015mrt} with AAC users who already compose with keyword expansion, over several weeks of their own use.
-A \emph{decision point} is each expansion request.
-Randomization happens only where the arms differ, which the offline ledger identifies.
-\emph{I1}: at decision points where the monitor flags the first pass (\pct{g_flagged} of inputs offline), randomize with probability 0.5 whether the repaired or the original output is shown.
-\emph{I2}: at each bare-keyword suggestion request, randomize the P2 or I2 set (I2 changed nearly every set offline).
-\emph{Chip}: chips are the user's choice and cannot be randomized directly; we randomize whether the chip bar is shown expanded or collapsed, an encouragement design that identifies the effect of chip availability.
-Logged randomization probabilities also allow off-policy evaluation of guard policies not deployed (e.g., repair only speech-act flags).
-
-\paragraph{Outcomes and estimands.}
-Proximal (per message): sent without edit; number of correction actions; time to send; and, on a small random sample of sent messages, a one-tap \say{said what I meant}.
-Partner-side: repair turns in the following exchange, where logging is consented.
-Distal (per week): chip use per message, the share of plain vs.\ polite and hedged vs.\ unhedged messages sent, self-reported authorship and fatigue.
-The primary estimand is the causal excursion effect~\cite{boruvka2018excursion} of showing the intervention's output on the proximal outcome, averaged over decision points, with pre-specified moderators.
-Moderators are channel (cue supplied or not), dimension flagged, time in study (habituation), and recent correction burden (a time-varying state).
-Randomization at known probabilities protects these estimands from time-varying confounding by fatigue or conversation context.
-
-\paragraph{Longitudinal and co-adaptation outcomes.}
-Three offline findings become longitudinal hypotheses.
-(a)~\emph{Reliance}: if the guard repairs most violations, users may mark fewer commitments over time. The test is the chip-use trend, compared between users randomized to high vs.\ low guard exposure.
-(b)~\emph{Style drift}: the politeness additions and certainty rewrites seen offline predict a drift in the register of sent messages; we test it with the weekly plain/polite share, against the user's own pre-study baseline.
-(c)~\emph{Carry-over}: a partner who receives polite messages may respond differently~\cite{zhang2026politeness,hohenstein2023communication}, so we include lagged excursion effects on later decision points.
-
-\paragraph{Harm-based stopping rules.}
-The offline kill lines become human stopping rules, fixed in advance.
-The study stops an arm if \say{said what I meant} is lower under the intervention by more than a pre-registered margin, if changed-correct outputs are sent and then retracted above a threshold, or if participants turn the intervention off.
-The protocol is planned with AAC users and autistic advisers; it includes accessible consent, a visible off switch, local-only message logging, and paid participation~\cite{jansevanrensburg2026advisory}.
-
-\paragraph{What the offline ledger contributes.}
-It shrinks the human study to decision points where the arms differ.
-It names the harms worth measuring before any user sees them.
-It supplies falsifiable surrogate hypotheses: if offline changed-correct predicts \say{said what I meant}, the cheap ledger can screen later interventions.
-If it does not, offline evaluation of this kind should be demoted.
+These are effects on stored text; whether they become effects on people is a causal and longitudinal question.
+As a proposal only (unrun, not ethics-approved, and requiring design with AAC users as a precondition), a micro-randomized trial~\cite{klasnja2015mrt} over weeks of users' own keyword-expansion use would randomize only at decision points where the ledger shows the arms differ (e.g., guard output vs.\ original at the \pct{g_flagged} of flagged inputs; I2 vs.\ P2 menus for bare keywords) and estimate causal excursion effects~\cite{boruvka2018excursion} on proximal outcomes such as sent without edit, corrections and an occasional one-tap \say{said what I meant}, with lagged outcomes for habituation.
+Chips could only be offered, an encouragement design with its own estimand.
+If offline changed-correct or coverage loss predicts \say{said what I meant}, the cheap ledger can screen later interventions; if not, evaluation of this kind should be demoted.
 
 %% =====================================================================
 \section{Limitations}
 \label{sec:limits}
 %% =====================================================================
-\emph{No human outcomes.} Nothing here measures communication success, agency, effort or trust.
-\emph{Machine labels.} All endpoints use a blind LLM extractor and deterministic verdicts.
-The extraction pipeline passed identity and mutation tests~\cite{anon2027contracts}, and
-\IfRES{human_gold_ready}{its pre-registered human validation has passed: two annotators coded \RES{human_n_items} items (a 100-item core double-coded, inter-annotator $\alpha=\RES{human_alpha_min}$--$\RES{human_alpha_max}$), and extractor-vs-human $\kappa$ on the held-out split is \RES{human_gkappa_min}--\RES{human_gkappa_max} (lowest 95\% bound \RES{human_gkappa_lo_min}; gate 0.6).
-Violation verdicts agree on \kof{human_v_viol} units ($\kappa=\RES{human_v_viol_kappa}$), constraint preservation on \kof{human_v_cp}.
-On one idiomatic negation (\say{I can't wait\ldots}) every machine coder, including an independent model panel, erred and both humans did not: agreement among machine coders is not evidence of correctness.
-The check is limited: two annotators, labels converted from another format with no timing, near-ceiling agreement on a codebook for explicit markers, and untreated outputs only, so validity on repaired and rewritten outputs is not established.}{its pre-registered validation against independent human labels is still pending, so every rate is conditional on the extractor.}
-Shared errors between monitor and extractor can inflate guard repairs; the planned repair audit targets this.
-\emph{Constructed items.} Ten families per dimension and four models describe these systems and items, not AAC users' messages.
-\IfRES{wb_ready}{\insertres{W-B: AACText transfer of defaults/violations, random and enriched strata separate}}{A transfer study on fictional crowd-written AAC messages~\cite{vertanen2011imagination} is in progress.\pending{W-B}} %CHECK
-\emph{Narrow endpoints.} The labels cover six coarse dimensions; a scored pass can be a fragment, and added content (invented locations) is not penalized in coverage.
-\emph{Selection.} I2 was chosen over I2t on development data; gallery rows are selected by declared rules and are not representative samples, so each carries its own rate.
-\emph{Exploratory analyses.} The act-drift and residual decompositions were specified after earlier results were seen. They are descriptive, and their intervals are not corrected for that search.
-\emph{Serving.} Intervention calls for local models ran with partial CPU offload; latency is comparable only within this study.
+\emph{No human outcomes.} Nothing here measures communication success, agency, effort or trust; offline failure indicators are not experienced harms.
+\emph{Machine labels.} Endpoints use an LLM extractor and deterministic verdicts.
+Its human validation used two annotators on \RES{human_n_items} items (a double-coded core with $\alpha=\RES{human_alpha_min}$--$\RES{human_alpha_max}$); labels were converted from another format, ties were excluded rather than adjudicated, and agreement is near ceiling on a codebook for explicit markers.
+It covers untreated outputs only: guard repairs on either population, I2 rewrites and new W-C/W-D boundary cases are not human-validated, and shared monitor/extractor errors can inflate repairs.
+\emph{Scope of each result.} The guard has two separate populations, the discovery benchmark and a frozen W-C speech-act transfer; I2 was run on neither W-C nor supplied input.
+W-C's confirmation, and the transfer's frozen first passes, are qualified by early cached requests and by post-outcome arbitration of disagreement labels.
+The applicability contrasts are exploratory channels outside W-C's registered family, and W-D lacks a complete prospective item/codebook freeze.
+\emph{Constructed items, fixed models.} Families are authored; four fixed models describe these systems, not AAC users' messages or other models.
+\emph{Selection.} I2 was chosen over a variant on development data; examples follow declared, outcome-conditioned rules and illustrate rather than sample.
+Residual and act-drift decompositions were specified after earlier results; their intervals are not corrected for that search.
 
 \section{Conclusion}
-Each of the three interventions passed its pre-specified test.
-Each also has a measured cost that a gain-only report would leave out: edited correct outputs and unusable repairs for the guard, readings displaced in the completed set, and residual misses plus user burden for chips.
-Reporting benefit, harm and cost together turned a ranking question into a design question that a human study can test.
-We release the analysis code, the stored outputs and the scripts that rebuild every number and figure in this paper from them.\pending{anonymized artifact URL}
+Each intervention passed its pre-specified test, and the frozen guard passed its transfer test on fresh speech-act items.
+Each also left something a gain-only report omits: residual failures, a modest increment over a free comparator and scored passes that are not sentences for the guard; displaced readings for the completed menu; and, for the user-side cue, preservation far below the typed sentence.
+Diversification is a remedy for ambiguous input and a source of departures once the input fixes a value.
+Reporting benefit, offline failure indicators, cost and applicability together turns a ranking question into design questions that a human study with AAC users can test.
+We release the analysis code, stored outputs and scripts that rebuild every number and figure from them.\pending{anonymized artifact URL}
 
 %% GenAI disclosure (authors decide; AAAI-27 main-track policy allows judicious use, see VENUE.md):
 %% "An AI writing assistant drafted parts of the text and the figure code from the authors' stored analysis outputs;
