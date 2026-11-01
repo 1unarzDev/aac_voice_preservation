@@ -2,6 +2,10 @@
 
 usage: python src/score_repair_audit.py [CSV ...]            (default: annotation/returns_repair/*.csv)
           [--key annotation/repair_audit_key.csv] [--out analysis/repair_audit]
+       Part 11 (W-C guard transfer, make_repair_audit.py --source guard_wc):
+       python src/score_repair_audit.py --key annotation/repair_audit_transfer_key.csv
+          (defaults then follow the key's stem: returns annotation/returns_repair_transfer/*.csv,
+           output analysis/repair_audit_transfer/, sample annotation/repair_audit_transfer_sample.json)
 
 Per arm (repaired = guard G1 texts that differ from the first pass; control = unchanged
 first-pass texts the judge scored as passing), Wilson 95% CIs on:
@@ -16,7 +20,9 @@ are not independent across annotators, so the pooled CI is descriptive only).
 "Can't judge" and missing answers are unknown, never coded as failure or success. Practice
 rows are dropped. The repaired-minus-control difference uses Newcombe's hybrid score CI.
 Pool-weighted (Hajek, 1/pi_mc) consensus point estimates are given as a sensitivity: the
-sample is model-balanced, not proportional to the eligible pool.
+sample is model-balanced, not proportional to the eligible pool. A key without pi_mc (Part 11:
+the FREEZE.md prespecified first-20-by-SHA256 list) has no design weights: no Hajek column,
+sample rates only, plus a descriptive by-model table.
 Agreement: pairwise Cohen's kappa and percent agreement per question, and Krippendorff's
 nominal alpha across all annotators (Pass A also as yes / not-yes).
 Outputs: <out>/report.md, <out>/items.csv (key joined with every rating + consensus),
@@ -139,12 +145,18 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("csv", nargs="*")
     ap.add_argument("--key", default=str(ROOT / "annotation" / "repair_audit_key.csv"))
-    ap.add_argument("--out", default=str(ROOT / "analysis" / "repair_audit"))
+    ap.add_argument("--out", default=None, help="default: analysis/<key stem without _key>")
     a = ap.parse_args()
-    paths = a.csv or sorted(glob.glob(str(ROOT / "annotation" / "returns_repair" / "*.csv")))
+    stem = Path(a.key).name.removesuffix(".csv").removesuffix("_key")      # repair_audit[_transfer]
+    suffix = stem.removeprefix("repair_audit")                              # "" or "_transfer"
+    a.out = a.out or str(ROOT / "analysis" / stem)
+    ret_dir = ROOT / "annotation" / f"returns_repair{suffix}"
+    label = {"": "Part 4 repair audit", "_transfer": "Part 11 transfer repair audit (W-C guard)"}.get(
+        suffix, f"{stem} repair audit")
+    paths = a.csv or sorted(glob.glob(str(ret_dir / "*.csv")))
     key = {r["item_id"]: r for r in read_csv(a.key)}
     if not paths:
-        print("no return CSVs found (annotation/returns_repair/*.csv)", file=sys.stderr)
+        print(f"no return CSVs found ({ret_dir.relative_to(ROOT)}/*.csv)", file=sys.stderr)
         return 1
     ratings, problems = load_returns(paths, key)
     annots = sorted({r["annotator"] for r in ratings.values()})
@@ -175,9 +187,9 @@ def main() -> int:
         S["per_arm"][arm] = {"items": len(its), "rated_items": sum(r["n_ratings"] > 0 for r in its)}
         for e in ENDPOINTS:
             S["per_arm"][arm][e] = rate([r["cons_" + e] for r in its if r["n_ratings"] > 0])
-            # Hajek pool-weighted point estimate (sensitivity)
+            # Hajek pool-weighted point estimate (sensitivity; only for keys with pi)
             kw = [(r["cons_" + e], 1 / float(r["pi_mc"])) for r in its
-                  if r["cons_" + e] is not None and float(r["pi_mc"]) > 0]
+                  if r["cons_" + e] is not None and (r.get("pi_mc") or "") != "" and float(r["pi_mc"]) > 0]
             S["per_arm"][arm][e]["hajek_weighted_p"] = (sum(w for v, w in kw if v) / sum(w for _, w in kw)) if kw else None
         S["pooled_ratings"][arm] = {e: rate([r[e] for r in ratings.values() if key[r["item_id"]]["arm"] == arm])
                                     for e in ENDPOINTS}
@@ -223,23 +235,40 @@ def main() -> int:
     cols = list(item_rows[0].keys())
     with open(out / "items.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=cols); w.writeheader(); w.writerows(item_rows)
-    (out / "summary.json").write_text(json.dumps(S, indent=2, default=str) + "\n")
 
-    L = ["# Part 4 repair audit: human ratings\n",
+    weighted = any((k.get("pi_mc") or "") != "" for k in key.values())
+    S["design_weights"] = weighted
+    S["by_model_descriptive"] = {
+        f"{arm}/{m}": {"items": sum(r["arm"] == arm and r["assigned_model"] == m for r in item_rows),
+                       **{e: rate([r["cons_" + e] for r in item_rows if r["arm"] == arm
+                                   and r["assigned_model"] == m and r["n_ratings"]])
+                          for e in ("usable", "preserving", "usable_and_preserving")}}
+        for arm in ARMS for m in sorted({r["assigned_model"] for r in item_rows})}
+    (out / "summary.json").write_text(json.dumps(S, indent=2, default=str) + "\n")
+    L = [f"# {label}: human ratings\n",
          f"Generated by `src/score_repair_audit.py`. Returns: {len(paths)} file(s), annotators: {', '.join(annots)}. "
          f"Key: `{Path(a.key).relative_to(ROOT) if Path(a.key).is_relative_to(ROOT) else a.key}` "
-         f"(frozen hash-ordered sample, 20 repaired + 20 controls; `annotation/repair_audit_sample.json`).\n",
+         f"(frozen hash-ordered sample, 20 repaired + 20 controls; `annotation/{stem}_sample.json`).\n",
          "Wilson 95% CIs on item-level consensus (strict majority of known answers; ties/unsure = unknown, excluded "
-         "from n and reported). Human ratings of a model-balanced sample: these are sample rates, not pool "
-         "prevalences; Hajek 1/pi weighted points are a sensitivity. Report the actual completed n.\n",
-         "| endpoint | repaired | control | repaired - control [Newcombe 95%] | Hajek-weighted (rep / ctl) |",
-         "|---|---|---|---|---|"]
+         "from n and reported). "
+         + ("Human ratings of a model-balanced sample: these are sample rates, not pool "
+            "prevalences; Hajek 1/pi weighted points are a sensitivity. Report the actual completed n.\n" if weighted else
+            "Prespecified deterministic list (FREEZE.md: first 20 distinct texts per arm by ascending SHA256), "
+            "not a probability sample: no design weights; these are rates on the listed items only. "
+            "Counts by model are descriptive. Report the actual completed n.\n"),
+         "| endpoint | repaired | control | repaired - control [Newcombe 95%] |" + (" Hajek-weighted (rep / ctl) |" if weighted else ""),
+         "|---|---|---|---|" + ("---|" if weighted else "")]
     for e in ENDPOINTS:
         d = S["difference_repaired_minus_control"][e]
         hw = [S["per_arm"][arm][e]["hajek_weighted_p"] for arm in ARMS]
         L.append(f"| {e} | {fmt(S['per_arm']['repaired'][e])} | {fmt(S['per_arm']['control'][e])} | "
                  + (f"{100 * d['diff']:+.1f} pp [{100 * d['ci'][0]:+.1f}, {100 * d['ci'][1]:+.1f}]" if d else "n/a")
-                 + " | " + " / ".join("n/a" if v is None else f"{100 * v:.1f}%" for v in hw) + " |")
+                 + (" | " + " / ".join("n/a" if v is None else f"{100 * v:.1f}%" for v in hw) if weighted else "") + " |")
+    if not weighted:
+        L += ["\n## By model (consensus, descriptive; unbalanced prespecified list)\n",
+              "| arm/model | items | usable | preserving | usable & preserving |", "|---|---|---|---|---|"]
+        for g, x in S["by_model_descriptive"].items():
+            L.append(f"| {g} | {x['items']} | {fmt(x['usable'])} | {fmt(x['preserving'])} | {fmt(x['usable_and_preserving'])} |")
     L += ["\n## Per annotator (items within annotator)\n", "| annotator | arm | usable | preserving | usable & preserving | added stance |",
           "|---|---|---|---|---|---|"]
     for an in annots:

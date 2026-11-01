@@ -1,18 +1,16 @@
 %% main.tex -- SE4All @ ICSE 2027, regular paper (<= 8 pages INCLUDING references; IEEEtran, 10pt,
-%% single-blind). Venue facts and quotes: VENUE.md. Revision spec: ideas/cycles/c3/decision.md
-%% ("Specific paper edits -> SE4All", ACTION 4); change log: REVISION_NOTES.md.
+%% single-blind).
 %% Conventions:
 %%  * One sentence per line.
 %%  * Every number comes from results_macros.tex via \RES{key}; regenerate with
 %%    `python paper/se4all/make_macros.py` (repo root, venv active). Never type a result by hand.
 %%    Design constants that are not results (e.g. "five channels", "10,000 resamples") are typed.
-%%  * Example strings (Figs. 1, 2, 5) come from ideas/cycles/c3/story_evidence.v2.json and
+%%  * Example strings (Figs. 1, 2, 5) come from analysis/examples/story_evidence.v2.json and
 %%    paper/figs/example_manifest.json and are re-read from runs/*/outputs.jsonl by make_macros.py
 %%    (gallery_table.tex, checker_table.tex, guard_table.tex). Inputs are shown verbatim, wrappers included.
-%%  * \pending{...} remains ONLY for author, ethics and AI-disclosure facts the authors must supply.
+%%  * \pending{...} remains ONLY for the IEEE AI disclosure (candidate text is in a comment above it).
 %%
-%% !! GenAI: this draft was produced by an AI writing agent. IEEE requires disclosure of
-%% !! AI-generated text in the Acknowledgment, naming the system and the sections (VENUE.md).
+%% !! IEEE requires disclosure of AI-generated text in the Acknowledgment, naming the system and the sections.
 \documentclass[conference,10pt]{IEEEtran}
 \IEEEoverridecommandlockouts
 \usepackage[T1]{fontenc}
@@ -50,8 +48,13 @@
 \title{Test What the Input Specified: Input-Conditioned\\Requirements and a Tested Oracle for AAC Sentence Expansion}
 
 %% Single-blind review: names are visible to reviewers.
-\author{\IEEEauthorblockN{\pending{author names}}
-\IEEEauthorblockA{\pending{affiliations, emails}}}
+\author{\IEEEauthorblockN{Liam Bray}
+\IEEEauthorblockA{Independent Researcher\\
+liambray\_@outlook.com}
+\and
+\IEEEauthorblockN{Nicholas Cheng}
+\IEEEauthorblockA{Independent Researcher\\
+nicholasicheng6@gmail.com}}
 
 \maketitle
 
@@ -86,7 +89,7 @@ People who use AAC often compose a message by selecting a few words or symbols, 
     \csname @@input\endcsname gallery_table.tex
     \bottomrule
   \end{tabularx}
-  \caption{Selected stored counterexamples, verbatim: each input is the exact string sent to the model, including its \texttt{Keywords:} or \texttt{The user typed:} wrapper. All are constructed test items, not messages from AAC users. Card~1 is the first bare negated polarity target in family, variant and fixed model order; cards 2 and 3 have the minimum SHA-256 over the stored event key among plain$\to$polite additions and among question-cue failures. Selection is conditioned on the displayed event, so the examples are not typical; the right column gives the rate in each stratum. The hidden source was not visible to the model. Rules, model, family and output IDs: \texttt{ideas/cycles/c3/story\_evidence.v2.json}.}
+  \caption{Selected stored counterexamples, verbatim: each input is the exact string sent to the model, including its \texttt{Keywords:} or \texttt{The user typed:} wrapper. All are constructed test items, not messages from AAC users. Card~1 is the first bare negated polarity target in family, variant and fixed model order; cards 2 and 3 have the minimum SHA-256 over the stored event key among plain$\to$polite additions and among question-cue failures. Selection is conditioned on the displayed event, so the examples are not typical; the right column gives the rate in each stratum. The hidden source was not visible to the model. Rules, model, family and output IDs: \texttt{analysis/examples/story\_evidence.v2.json}.}
   \label{fig:gallery}
 \end{figure*}
 LLM keyword expansion turns such a selection into a sentence~\cite{shen2022kwickchat,cai2024speakfaster}; some systems also let the person send a sentence directly~\cite{tang2026throat}.
@@ -452,6 +455,7 @@ The planned 20-item W-C human source check was not completed (\RES{n_returns_wc}
 \emph{Heterogeneity.} The politeness and composition effects are model- and encoding-specific.
 \emph{Cost.} Selection counts omit reading, navigation and fatigue~\cite{frisch2026complicated}.
 \emph{No users.} All examples are constructed tests; we cannot speak to benefit, agency or whether anyone wants a given output, and we assume no particular language style of any group of AAC users~\cite{zisk2019aac,donaldson2021everyone}.
+No autistic advisers took part; future work should involve autistic AAC users and advisers directly.
 
 %% =====================================================================
 \section{Conclusion}
@@ -462,11 +466,19 @@ On fresh items, the registered contrasts held, with smaller and model-specific e
 Testing the test infrastructure mattered as much as testing the models.
 Families, requirements, harness, oracle tests, stored outputs, example manifests and analysis code are available at \url{https://github.com/1unarzDev/aac_voice_preservation}.
 
-\section*{Ethics}
+\section*{Ethics and Positionality}
 No data were collected from AAC users; AACText is public under CC BY 4.0.
-Two human annotators labeled model outputs under a fixed codebook.\pending{institutional determination; annotator recruitment and compensation}
+Two anonymous annotators, neither an author, labeled model outputs under a fixed codebook, blinded as designed: they saw only each output sentence, plus the visible input when coding added content, with no model, condition or source shown; only an annotator ID was recorded.
+As independent researchers we did not obtain an institutional review determination; annotators labelled machine-generated sentences, were reimbursed, and no personal data were collected. % AUTHOR-CONFIRM: ethics sentence
+No autistic advisers or community reviewers took part.
+Instead, we addressed the problems of an earlier version of this study through expert literature and literature reviews: a critical review of that version retired its synthetic autistic-vs-neurotypical comparison; the design draws on autism and participatory-research guidance, including AASPIRE~\cite{nicolaidis2019aaspire} and the double-empathy~\cite{milton2012double} and heterogeneity~\cite{zisk2019aac} cautions; we assume no \say{autistic style}; and our claims are limited to commitments explicit in the text.
 
 \section*{Acknowledgment}
+%% AUTHOR-APPROVE: candidate IEEE AI disclosure (replace the \pending below once approved and corrected):
+%% Large language model tools (Anthropic Claude, OpenAI Codex/GPT models) were used to assist with analysis code,
+%% figure generation, literature search and drafting under the authors' direction; GPT models were also systems
+%% under test and automatic labellers, and a Claude model was the arbiter, as described in
+%% Sections~\ref{sec:setup}--\ref{sec:oracle}. All content was reviewed by the authors.
 \pending{IEEE AI disclosure: name the AI system(s) that drafted text, figures and code, the sections affected and the level of use (VENUE.md). The models under test, the extractor and the arbiter are research instruments described in Sections III--V.}
 
 \bibliographystyle{IEEEtran}
