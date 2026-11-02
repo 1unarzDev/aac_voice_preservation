@@ -13,8 +13,8 @@ below for reference but are **superseded**.
 **Sources.**
 - The plan comes from `src/make_assignments.py --stage 1 --annotators P01..P20` and is frozen in
   `annotation/assignments/plan.json`.
-- Assignment lists are in `annotation/assignments/stage{1,2,3}.csv`; per-person sheets are in
-  `annotation_package/assignments/<ID>.md` (Stage 1), `<ID>_stage2.md` and `<ID>_stage3.md`.
+- Assignment lists are in `annotation/assignments/stage{1,2,3,4}.csv`; per-person sheets are in
+  `annotation_package/assignments/<ID>.md` (Stage 1), `<ID>_stage2.md`, `<ID>_stage3.md` and `<ID>_stage4.md`.
 - The coordinator hand-out is `HANDOUT.md`. The commands between stages are in `annotation/COORDINATOR_STEPS.md`
   (private).
 
@@ -27,6 +27,7 @@ below for reference but are **superseded**.
 | 2 | Nov 1 (due Nov 1, 23:59) | Part 8: 3 check files of 30 pairs each; Part 12 (4 people) | 28.0 h (66 min; Part 12 coders 156 min) |
 | between | Nov 1 (as Stage 2 returns) | score checks, route tie-breaks, hw1 generation + judging, draw Part 13 | compute only |
 | 3 (optional) | Nov 1 (due Nov 1, 23:59) | Part 13 (3 people, ~90 min), Part 14 tie-breaks (6 people, ~30 min) | 7.5 h |
+| 4 (optional) | Parts 15, 17, 18: Mon Nov 2 (due 23:59); Part 16: opens when Part 15 is back, due Tue Nov 3, 23:59 | Part 18 writer intent, all 20 (15 min, first); Part 15 speech-act writing, P05 P16 P17 P18 (25 min); Part 17 repair audit v2, P02 P07 P09 P10 P11 P14 (35 min); Part 16 checks, P01 P06 P08 P12 P13 P19 (about 22 min, about 30 pairs each) | 12.4 h (40 / 50 / 37 / 15 min per person by role) |
 
 **Deadlines.**
 - SE4All @ ICSE'27: evidence freeze Nov 10, submission Nov 13 AoE. Stages 1-2 feed it, and Stage 3 only if it is
@@ -96,7 +97,41 @@ below for reference but are **superseded**.
 - **If codex-lb is congested,** run S3 only on the local models and keep terra at P0. That cuts elic1 terra
   requests to 2,400.
 
-**After Stage 3.** No further annotation is needed for the SE4All and CALE-AI papers. The next step is a separate
+**Stage 4 (optional top-up; proposed Nov 1, runs Nov 2-5 if annotators are available).** Stages 1-3 left two
+gaps that more human work can close before the SE4All freeze (Nov 10):
+
+1. **Part 15: more speech-act pairs (writing).** Speech act has the fewest kept pairs (69 of the 150 target),
+   and it carries the study's main test (the speech-act chip). **4 writers who have not written speech-act pairs
+   before** each write 15 new pairs in `write_pairs.html` (speech act only, about 25 min). That gives about 60 new
+   candidates and about 125 kept in total. Same rules as Part 7: your own sentences, no copying or adapting other
+   people's sentences, and no AI tools.
+2. **Part 16: blind checks of the new pairs.** Same task and tool as Part 8 (`check_pairs.html`). Every new pair
+   gets 3 checkers, never its writer. About 6 people check 30 pairs each (about 22 min).
+3. **Part 17: larger repair audit (new sentences).** Same task and tool as Part 4, on new sentences that were not in
+   Parts 4 or 11: 60 repaired outputs and 60 unrepaired controls, 3 independent raters per sentence. Raters
+   who did **not** do Parts 4 or 11 (P02, P07, P09, P10, P11, P14) rate 60 sentences each (about 35 min).
+   Part 4 had 20+20 sentences, so its repaired-vs-control gap has a wide interval. Part 17 triples the items.
+4. **Part 18 (optional): did it say what you meant?** Each writer sees 10 model sentences generated from
+   their **own** pairs and marks whether each one says what they meant in version A or version B, says something
+   else, or is unclear (about 15 min). Writers are the people who know the intended meaning, so this is the
+   closest check to an intended-speaker judgment this program can make. It is **not** a study with AAC users.
+
+**Roster (fixed Nov 1; `annotation/assignments/stage4_plan.json`).**
+- **Part 15 writers:** P05, P16, P17, P18. They are the four lowest-load people who never wrote speech act, are not
+  P06, and are not in the Part 17 list. Topic rotations 6, 3, 9, 0 (the ones no earlier speech-act writer used). Pairs go
+  into batch `hw2` (ids `hw2-act-NNN`).
+- **Part 17 raters:** P02, P07, P09, P10, P11, P14.
+- **Part 16 checkers:** P01, P06, P08, P12, P13, P19 (neither Part 15 writers nor Part 17 raters; lowest load);
+  reserves in order P03, P04, P15, P20. Each pair gets 3 checkers, never its writer; about 30 pairs each.
+- **Part 18:** all 20, first. P03, P04, P15 and P20 do only Part 18 (15 min).
+- **Dedup before checks:** hw2 pairs are compared with every earlier pair (hw1 accepted and rejected); exact copies and
+  pairs with token Jaccard >= .75 are rejected before any check is planned.
+
+Order: Part 18 can start at once (outputs exist). Part 17 needs its sample drawn (no new generation). Part 16
+follows Part 15 returns; generation and judging of the new pairs follow Part 16. Task sheets will be
+`assignments/<ID>_stage4.md` once the coordinator confirms who is available.
+
+**After Stage 4.** No further annotation is needed for the SE4All and CALE-AI papers. The next step is a separate
 study with AAC users. It needs its own ethics determination (IRB or equivalent) before anyone is recruited, and it
 is outside this program.
 
