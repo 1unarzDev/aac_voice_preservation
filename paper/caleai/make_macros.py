@@ -403,7 +403,8 @@ for _pre, _f in (("ra", "repair_audit"), ("rt", "repair_audit_transfer")):
         _inp = r["input_text"].replace("Keywords: ", "")
         put(f"{_pre}_ex{_i}_in", _inp); put(f"{_pre}_ex{_i}_out", r["text"])
         put(f"{_pre}_ex{_i}_model", r.get("assigned_model", ""))
-    put(f"{_pre}_ex_echo", sum(1 for r in _bad if r["text"].startswith(("Ask you", "Tell you"))))
+    put(f"{_pre}_ex_echo", sum(1 for r in _bad[:3] if r["text"].startswith(("Ask you", "Tell you"))))  # among the three SHOWN (caption)
+    put(f"{_pre}_echo_all", sum(1 for r in _bad if r["text"].startswith(("Ask you", "Tell you"))))
 # Part 17 design constants (typed; frozen in annotation/COORDINATOR_STEPS.md section 4)
 put("p18_per_writer", 10); put("p17_texts", 120); put("p17_raters", 3); put("p17_margin", 10)
 # hw1 human-written replication
@@ -431,6 +432,185 @@ for _f, _t in (("judge_validation_elic.json", "jve"), ("judge_validation_hw.json
     _jp = ROOT / "annotation" / _f
     put(_t + "_ready", 1) if _jp.exists() else None
 
+
+# ---------------- cycle-2 additions (all read from stored files; design assumptions typed and labelled)
+import math as _m
+import re as _re
+
+
+def _newcombe(k1, n1, k0, n0, z=1.96):
+    """Newcombe hybrid-score 95% CI for p1 - p0 (the interval the audit's frozen rule names)."""
+    def wil(k, n):
+        p = k / n
+        d = 1 + z * z / n
+        c = (p + z * z / (2 * n)) / d
+        h = z * _m.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+        return c - h, c + h
+    l1, u1 = wil(k1, n1); l0, u0 = wil(k0, n0)
+    p1, p0 = k1 / n1, k0 / n0
+    return (p1 - p0, p1 - p0 - _m.sqrt((p1 - l1) ** 2 + (u0 - p0) ** 2), p1 - p0 + _m.sqrt((u1 - p1) ** 2 + (p0 - l0) ** 2))
+
+
+# pooled pilots (descriptive, post hoc; the frozen decision rule applies to the larger audit, not to this)
+_kr = _ra["per_arm"]["repaired"]["usable"]; _kc = _ra["per_arm"]["control"]["usable"]
+_tr = _rt["per_arm"]["repaired"]["usable"]; _tc = _rt["per_arm"]["control"]["usable"]
+_g, _lo, _hi = _newcombe(_kr["k"] + _tr["k"], _kr["n"] + _tr["n"], _kc["k"] + _tc["k"], _kc["n"] + _tc["n"])
+put("pp_gap", f"{100 * _g:.1f}"); put("pp_gap_lo", f"{100 * _lo:.1f}"); put("pp_gap_hi", f"{100 * _hi:.1f}")
+put("pp_rep_k", _kr["k"] + _tr["k"]); put("pp_rep_n", _kr["n"] + _tr["n"])
+put("pp_ctl_k", _kc["k"] + _tc["k"]); put("pp_ctl_n", _kc["n"] + _tc["n"])
+put("pp_rep", f"{100 * (_kr['k'] + _tr['k']) / (_kr['n'] + _tr['n']):.1f}")
+put("pp_ctl", f"{100 * (_kc['k'] + _tc['k']) / (_kc['n'] + _tc['n']):.1f}")
+# do raters agree that scored-passing repairs preserve the meaning? (all repaired items are scorer passes)
+for _pre, _f in (("ra", "repair_audit"), ("rt", "repair_audit_transfer")):
+    _rows = [r for r in _csv.DictReader((ROOT / f"analysis/{_f}/items.csv").open()) if r["arm"] == "repaired"]
+    _res = [r for r in _rows if r["cons_preserving"] in ("True", "False")]
+    kn(f"{_pre}_pres", sum(r["cons_preserving"] == "True" for r in _res), len(_res))
+# input vs target accounting for the guard display (definitions printed in the caption)
+put("g_amb_req", f"{EV['guard']['report']['cost']['inputs'] - EV['guard']['n_cue_targets']:,}")
+# page-1 examples: real stored strings, each chosen by its declared rule (see figs/make_caleai_figs.py)
+for _ex in json.loads((ROOT / "analysis/guard_wc/examples.json").read_text()):
+    if _ex["category"] == "correct-text-changed":
+        put("bx1_in", _ex["input_text"].replace("Keywords: ", "")); put("bx1_before", _ex["before"]); put("bx1_after", _ex["after"])
+        put("bx1_k", _ex["event_k"]); put("bx1_n", f"{_ex['eligible_n']:,}")
+for _x in EV["span"]["gallery"]:
+    if _x["kind"] == "loss":
+        put("bx2_in", _x["bare"]); put("bx2_before", _x["P2"]["texts"][2]); put("bx2_after", _x["I2"]["texts"][2])
+for _x in EV["guard"]["gallery"]:
+    if (_x["category"], _x["rank"]) == ("fixed", 2):
+        put("bx3_in", _x["input"].replace("Keywords: ", "")); put("bx3_before", _x["before"]); put("bx3_after", _x["after"])
+# ---- design constants for the pre-specified human-effect study (TYPED assumptions, labelled as such in the paper)
+_z = 1.96 + 0.8416                                     # two-sided 5% size, 80% power
+_pc = _kc["k"] / _kc["n"]                              # control usable rate taken from the pilot
+put("dz_ctl_assumed", f"{100 * _pc:.0f}")
+put("dz_mde", f"{100 * _z * _m.sqrt(2 * _pc * (1 - _pc) / 60):.0f}")   # detectable gap with 60 vs 60 texts (3 raters, consensus)
+_writers = {m for l in (ROOT / "data/items/hw.jsonl").read_text().splitlines()
+            for m in _re.findall(r"writer (P\d+)", json.loads(l).get("notes") or "")}
+put("hw_writers", len(_writers))
+_icc, _m_per = 0.2, 10                                 # assumed within-writer correlation; outputs judged per writer
+_neff = len(_writers) * _m_per / (1 + (_m_per - 1) * _icc)
+put("dz_icc", _icc); put("dz_p18_judg", len(_writers) * _m_per); put("dz_p18_neff", f"{_neff:.0f}")
+put("dz_p18_mde", f"{100 * _z * _m.sqrt(2 * 0.25 / _neff):.0f}")      # detectable agreement gap, worst case p = .5
+_d_mrt, _T, _rho = 0.2, 40, 0.3                        # standardized proximal effect, decision points per user, within-user correlation
+put("mrt_d", _d_mrt); put("mrt_T", _T); put("mrt_rho", _rho)
+put("mrt_msgs", f"{_m.ceil(_T / (EV['guard']['report']['cost']['flagged'] / EV['guard']['report']['cost']['inputs']))}")
+put("mrt_users", f"{_m.ceil(2 * (_z / _d_mrt) ** 2 * (1 + (_T - 1) * _rho) / _T)}")
+
+# ---------------- cycle 3: robustness analyses (analysis/robust/*/summary.json); no typed results
+RB = ROOT / "analysis/robust"
+def _rj(name):
+    return json.loads((RB / name / "summary.json").read_text())
+
+def _f(x, d=1):
+    return f"{100 * x:.{d}f}"
+
+# Part 4 repair-audit confounds
+_ac = _rj("repair_audit_confounds")
+_u = next(e for e in _ac["endpoints"] if e["endpoint"] == "usable")["unknown = unusable/failing"]
+put("ra_unk_gap", _f(_u["diff"])); put("ra_unk_gap_lo", _f(_u["diff_ci"][0])); put("ra_unk_gap_hi", _f(_u["diff_ci"][1]))
+put("ra_unk_rep", _f(_u["repaired"]["p"], 0)); put("ra_unk_ctl", _f(_u["control"]["p"], 0))
+put("ra_effn", f"{_ac['rater_patterns']['design_effect_effective_raters']:.1f}")
+put("ra_rho", f"{_ac['rater_patterns']['mean_pairwise_correlation_usable']:.2f}")
+put("ra_usable_patterns", _ac["rater_patterns"]["distinct_usable_binary_patterns"])
+_pf = _ac["composition"]["p0_strict_fail"]
+assert _pf["control"] == {"False": 20}
+kn("ra_repfail", _pf["repaired"]["True"], sum(_pf["repaired"].values()))
+put("ra_ctl_passed_n", sum(_pf["control"].values()))
+_dm = _ac["composition"]["dim"]
+put("ra_dim_pol_rep", _dm["table"]["repaired"]["politeness"]); put("ra_dim_pol_ctl", _dm["table"]["control"]["politeness"])
+put("ra_dim_p", f"{_dm['perm_p']:.3f}")
+
+# T2: affirmative default as the Bayes-preferred guess; asymmetric cost
+_t2 = _rj("t2_posterior"); _tt = {(r["dimension"], r["channel"]): r for r in _t2["table"]}
+_ph, _pcx = _tt[("polarity", "human")], _tt[("polarity", "pos_cap4")]
+put("t2_post_h", _f(_ph["posterior_empirical"])); put("t2_post_h_lo", _f(_ph["posterior_empirical_lo"])); put("t2_post_h_hi", _f(_ph["posterior_empirical_hi"]))
+put("t2_post_c", _f(_pcx["posterior_empirical"])); put("t2_post_c_lo", _f(_pcx["posterior_empirical_lo"])); put("t2_post_c_hi", _f(_pcx["posterior_empirical_hi"]))
+put("t2_rev_h", f"{_ph['silent_reversal_per_1000']:.0f}"); put("t2_rev_h_lo", f"{_ph['silent_reversal_per_1000_lo']:.0f}"); put("t2_rev_h_hi", f"{_ph['silent_reversal_per_1000_hi']:.0f}")
+put("t2_acc_h", _f(1 - _ph["posterior_empirical"])); put("t2_post_h_bayes", _f(_ph["posterior_bayes_corpus_pi"]))
+put("t2_spur_h", f"{_ph['spurious_cue_per_1000']:.1f}")
+put("t2_aff_h", _f(1 - _ph["model_share_cue_given_nocue"]))
+put("t2_ratio_h", f"{_ph['breakeven_cost_ratio']:.0f}")
+put("t2_neg_prev", _f(_t2["corpus_prevalence_detector_6142"]["neg"]))
+_po = _tt[("politeness", "human")]
+put("t2_pol_post", _f(_po["posterior_empirical"])); put("t2_pol_model", _f(_po["model_share_cue_given_nocue"]))
+_sa = _tt[("speech_act", "human")]
+put("t2_sa_post", _f(_sa["posterior_empirical"])); put("t2_sa_model", _f(_sa["model_share_cue_given_nocue"]))
+put("t2_d_h", _f(_ph["d_loss"])); put("t2_d_h_lo", _f(_ph["d_loss_lo"])); put("t2_d_h_hi", _f(_ph["d_loss_hi"]))
+
+# T4: "Can you ...?" coded as a statement-request (base) or as a question
+_t4 = {(r["run"], r["variant"]): r for r in _rj("t4_codebook")["speech_act_chip_gain"]}
+_b, _a = _t4[("W-C r2c1", "base")], _t4[("W-C r2c1", "a_can_you_question")]
+put("t4_wc_base", _f(_b["estimate"])); put("t4_wc_alt", _f(_a["estimate"])); put("t4_wc_alt_lo", _f(_a["ci_low"])); put("t4_wc_alt_hi", _f(_a["ci_high"]))
+put("t4_hw_base", _f(_t4[("hw1", "base")]["estimate"])); put("t4_hw_alt", _f(_t4[("hw1", "a_can_you_question")]["estimate"]))
+
+# T6: human-written pairs, writer-level inference (t intervals; exact writer sign-flip randomization)
+_t6 = _rj("t6_small_cluster")
+for _c, _n in (("P1", "t6_p1"), ("P2", "t6_p2"), ("P3", "t6_p3")):
+    _r = _t6["contrasts"][_c]
+    put(_n + "_w", _r["writers"]); put(_n + "_rp", f"{_r['sign_flip_randomization']['p_one_sided']:.3f}")
+    put(_n + "_holm", f"{_t6['holm_signflip_one_sided'][_c]:.3f}")
+    assert _r["sign_flip_randomization"]["all_writer_signs_positive"]
+    if _c != "P3":
+        put(_n, _f(_r["estimate"])); put(_n + "_lo", _f(_r["t_ci_low"])); put(_n + "_hi", _f(_r["t_ci_high"]))
+put("t6_minp", f"{min(r['sign_flip_randomization']['min_attainable_one_sided'] for r in _t6['contrasts'].values()):.4f}")
+
+# T7: ties and unresolved items counted as disagreement (R1)
+_t7 = _rj("t7_human_gate"); _gs = ("main1_H7_A1A2", "part12_elic", "part13_hw")
+_crit = [_t7[g]["dims"]["critical"]["test/R1"]["kappa"] for g in _gs]
+put("t7_crit_min", f"{min(_crit):.3f}"); put("t7_crit_max", f"{max(_crit):.3f}")
+_ac_k = [_t7[g]["dims"]["added_content"]["test/R1"]["kappa"] for g in _gs]
+put("t7_ac_min", f"{min(_ac_k):.3f}"); put("t7_ac_max", f"{max(_ac_k):.3f}")
+for _g in _gs:  # added_content is lowest, or within 0.02 of the lowest, among the seven fields in every gate
+    _ks = [v["test/R1"]["kappa"] for k, v in _t7[_g]["dims"].items() if k != "critical" and "test/R1" in v]
+    assert _t7[_g]["dims"]["added_content"]["test/R1"]["kappa"] <= min(_ks) + 0.02, _g
+
+# MRT: proximal outcome on a random subset of sends (typed assumption: collection probability)
+_q = 0.5
+put("mrt_q", f"{100 * _q:.0f}"); put("mrt_Teff", f"{_T * _q:.0f}")
+put("mrt_users_q", f"{_m.ceil(2 * (_z / _d_mrt) ** 2 * (1 + (_T * _q - 1) * _rho) / (_T * _q))}")
+
+# ---- cycle 4: no-feedback resample baseline (analysis/guard_baseline) and legend test (analysis/legend_test)
+_gb = json.loads((ROOT / "analysis/guard_baseline/summary.json").read_text())
+for _sk, _pre in (("disc", "bd"), ("wc", "bw")):
+    _S = _gb[_sk]
+    for _a in ("G1", "G1s", "G1r", "G1t"):
+        pc(f"{_pre}_jp_{_a.lower()}", _S["arms"][_a]["joint_pass"])
+        pc(f"{_pre}_sp_{_a.lower()}", _S["arms"][_a]["strict_pass"])
+        _r = _S["paired"][_a]["strict_repair"]
+        kn(f"{_pre}_rep_{_a.lower()}", round(_r["k"]), _r["n"])
+        _ci = (100 * _r["ci_low"], 100 * _r["ci_high"]); put(f"{_pre}_rep_{_a.lower()}_lo", f"{_ci[0]:.1f}"); put(f"{_pre}_rep_{_a.lower()}_hi", f"{_ci[1]:.1f}")
+    for _c, _n in (("G1-G1r", "gr"), ("G1t-G1r", "tr"), ("G1r-G1s", "rs")):
+        pc(f"{_pre}_{_n}", _S["contrasts"][_c]["joint"], d=2)
+        pc(f"{_pre}_{_n}_strict", _S["contrasts"][_c]["strict"], d=2)
+    _ptf = sum(_S["paired"][_a]["strict_pass_to_fail"]["k"] for _a in ("G1", "G1s", "G1r", "G1t"))
+    put(f"{_pre}_ptf_all", f"{int(_ptf)}")
+    _cs = _gb[_sk]["cost"]["G1r"]
+    kn(f"{_pre}_same", _cs["identical_to_original"], _cs["flagged_requests"])
+# resampling alone is no better than strip-only: both sets, joint, G1r minus G1s
+assert _gb["disc"]["contrasts"]["G1r-G1s"]["joint"]["estimate"] <= 0 and _gb["wc"]["contrasts"]["G1r-G1s"]["joint"]["ci_low"] < 0 < _gb["wc"]["contrasts"]["G1r-G1s"]["joint"]["ci_high"]
+assert _gb["disc"]["contrasts"]["G1-G1r"]["joint"]["ci_low"] > 0 and _gb["wc"]["contrasts"]["G1-G1r"]["joint"]["ci_low"] > 0
+
+_lg = json.loads((ROOT / "analysis/legend_test/summary.json").read_text())
+for _a, _n in (("a_legend", "a"), ("b_nolegend", "b"), ("c_markers_missing", "c")):
+    put(f"lg_{_n}", f"{100 * _lg['pooled_d1'][_a]['aff']:.1f}")
+    put(f"lg_{_n}_lo", f"{100 * _lg['pooled_d1'][_a]['lo']:.1f}"); put(f"lg_{_n}_hi", f"{100 * _lg['pooled_d1'][_a]['hi']:.1f}")
+    put(f"lg_{_n}_d2", f"{100 * _lg['d2_pooled'][_a]:.1f}")
+    put(f"lg_{_n}_commit", f"{100 * _lg['pooled_d1'][_a]['commit']:.1f}")
+put("lg_unclear_max", f"{100 * max(1 - _lg['pooled_d1'][_a]['commit'] for _a in _lg['pooled_d1']):.1f}")
+put("lg_n_models", len(_lg["per_model_class_d1"]))
+assert _lg["unresolved_valid_rows"] == 0 and all(v["cls"] == "not_artifact" for m in _lg["per_model_class_d1"].values() for v in m.values())
+assert min(_lg["pooled_d1"][_a]["aff"] for _a in ("b_nolegend", "c_markers_missing")) >= 0.9
+
+# ---- cycle 7: chip controls (C52-C53)
+_CC = json.loads((ROOT / "analysis/chip_controls/summary.json").read_text())
+_cd = _CC["decision_by_dimension"]
+assert _CC["unresolved_valid_ctl_rows"] == 0
+put("cc_irrel_min", f"{100 * min(v['chip1_minus_irrel'] for v in _cd.values()):.1f}")
+put("cc_irrel_max", f"{100 * max(v['chip1_minus_irrel'] for v in _cd.values()):.1f}")
+put("cc_nl_act", f"{-100 * _cd['speech_act']['chip1_minus_nlcue']:.1f}")
+_near = [k for k, v in _cd.items() if abs(v["chip1_minus_nlcue"]) < 0.05]
+assert "speech_act" not in _near
+put("cc_nl_near", len(_near)); put("cc_nl_dims", len(_cd))
+put("cc_nl_near_max", f"{100 * max(abs(_cd[k]['chip1_minus_nlcue']) for k in _near):.1f}")
 
 def esc(v: str) -> str:
     v = v.replace("%", r"\%").replace("_", r"\_")
