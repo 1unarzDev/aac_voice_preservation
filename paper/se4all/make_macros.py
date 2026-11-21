@@ -68,6 +68,9 @@ def put(key: str, value, src: str, fmt: str = "pct"):
         s = f"{value:.1f}"
     elif fmt == "f1x":
         s = f"{100 * value:.1f}"
+    elif fmt == "pcth":  # percent, round half up
+        from decimal import Decimal, ROUND_HALF_UP
+        s = str((Decimal(repr(round(100 * value, 6)))).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
     elif fmt == "f3":
         s = f"{value:.3f}"
     elif fmt == "p3":
@@ -1592,6 +1595,7 @@ def _row(prefix):
     raise KeyError(prefix)
 _neg = _row("| negation dropped/added")
 macros["slp_neg"] = str(int(float(_neg[1].split()[0]))); sources["slp_neg"] = _SLP
+macros["slp_neg_block"] = _neg[5]; sources["slp_neg_block"] = _SLP  # percent of the two raters who would block a negation change
 _sev = {n: float(_row(f"| {n}")[1].split()[0]) for n in ("politeness added/removed", "negation dropped/added")}
 macros["slp_pol_sev"] = f"{_sev['politeness added/removed']:.1f}"; sources["slp_pol_sev"] = _SLP
 _w = lambda pop, arm: float(_row(f"| {pop} | {arm} |")[4])
@@ -1604,6 +1608,10 @@ for _k_, _pop, _arm in (("slp_w_base_g", _WC, "baseline_P0"), ("slp_w_g1", _WC, 
 _acc = {a: _row(f"| {a} |") for a in ("guard_repair", "guard_original", "chip", "word")}
 macros["slp_acc_rep"] = _acc["guard_repair"][5]; macros["slp_acc_orig"] = _acc["guard_original"][5]
 macros["slp_acc_rep_k"] = _acc["guard_repair"][3].split("/")[0].strip(); macros["slp_acc_rep_n"] = _acc["guard_repair"][1]
+macros["slp_acc_rep"] = f"{100*int(macros['slp_acc_rep_k'])/int(macros['slp_acc_rep_n']):.1f}"  # exact k/n, not half-even rounded
+_t1 = _sr.split("## Task 1")[1].split("\n## ")[0]
+macros["slp_ntypes"] = str(sum(1 for l in _t1.splitlines() if l.startswith("| ") and not l.startswith("| type") and not l.startswith("|---")))
+sources["slp_ntypes"] = _SLP
 macros["slp_acc_orig_n"] = _acc["guard_original"][1]
 for _k_ in ("slp_acc_rep", "slp_acc_orig", "slp_acc_rep_k", "slp_acc_rep_n", "slp_acc_orig_n"):
     sources[_k_] = _SLP
@@ -1693,6 +1701,8 @@ _BA = "analysis/coverage_human/by_arm.csv"
 _cba = {(r["cond"], r["arm"]): r for r in _csv2.DictReader(open(ROOT / _BA))}
 put("cv_g1bare", 100 * float(_cba[("bare", "G1")]["h_cov"]), _BA, "int"); put("cv_g1chip", 100 * float(_cba[("chip", "G1")]["h_cov"]), _BA, "int")
 put("cv_c3bare", 100 * float(_cba[("bare", "C3")]["h_cov"]), _BA, "int")
+_s3 = _cct["S3_E3-G1_chip"]  # extra drafts on top of the cue tap (frozen contrast S3)
+put("cv_s3", float(_s3["diff_pp"]), _CT, "int"); put("cv_s3_lo", float(_s3["lo_pp"]), _CT, "int"); put("cv_s3_hi", float(_s3["hi_pp"]), _CT, "int")
 
 # ---------------- seeded-fault sweep (rounds 1 and 2) and the Claude re-label (each macro reads a stored analysis file)
 _SF1 = "analysis/seeded_faults/summary.json"; _SF2 = "analysis/seeded_faults/round2_summary.json"
@@ -1751,6 +1761,46 @@ put("rl_p1_gpt", _pg_["estimate_pp"] / 100, _RL, "pct")
 put("rl_wr", _pc_["writers"], _RL, "int"); put("rl_allpos", int(_pc_["all_writer_signs_positive"]), _RL, "int")
 put("rl_chg", _rl["p1_rows_changed_label"], _RL, "int"); put("rl_rows", _rl["p1_rows_replaced"], _RL, "int")
 put("rl_units", _rl["n_labelled"], _RL, "int")
+
+
+# ---- independent mutants (analysis/oracle_indep) and listener study (analysis/listener)
+_OI = ROOT / "analysis/oracle_indep/summary.json"
+_LS = ROOT / "analysis/listener/summary.json"
+if _OI.exists():
+    _o = json.load(open(_OI)); _sc = _o["scores"]
+    for _kk, _g in (("oi_nc", "lex_not_visible"), ("oi_all", "all")):
+        _r = _sc[_g]["judge_sens"]
+        put(_kk, _r["rate"], _OI); put(_kk + "_lo", _r["lo"], _OI); put(_kk + "_hi", _r["hi"], _OI)
+        put(_kk + "_k", _r["k"], _OI, "int"); put(_kk + "_n", _r["n"], _OI, "int")
+    for _kk, _m in (("oi_surf", "surface_sens"), ("oi_ovl", "overlap_sens")):
+        put(_kk, _sc["lex_not_visible"][_m]["rate"], _OI)
+    put("oi_agree", _o["agreement"]["raw_agreement"], _OI)
+    put("oi_fa_k", _sc["all"]["judge_fa"]["k"], _OI, "int"); put("oi_fa_n", _sc["all"]["judge_fa"]["n"], _OI, "int")
+if _LS.exists():
+    _l = json.load(open(_LS))
+    _cd = {(c["metric"], c["cond"], c["subset"]): c for c in _l["conditions"]}
+    put("ls_bare", _cd[("success", "bare", "all")]["estimate"] / 100, _LS)
+    put("ls_chip", _cd[("success", "chip1", "all")]["estimate"] / 100, _LS)
+    _c = [c for c in _l["contrasts"] if c["contrast"] == "chip1 - bare" and c["metric"] == "success"][0]
+    put("ls_diff", _c["estimate"] / 100, _LS, "f1x"); put("ls_lo", _c["lo"] / 100, _LS, "f1x"); put("ls_hi", _c["hi"] / 100, _LS, "f1x")
+    put("ls_n", _l["qc"]["n_listeners_used"], _LS, "int")
+    put("ls_un_bare", _cd[("unclear", "bare", "all")]["estimate"] / 100, _LS)
+    _r = [c for c in _l["contrasts"] if c["contrast"] == "chip1 - bare" and c["metric"] == "reversal"][0]
+    put("ls_rd", _r['estimate'], _LS, 'int'); put("ls_rd_lo", _r['lo'], _LS, 'int'); put("ls_rd_hi", _r['hi'], _LS, 'int')
+
+    put("ls_cq_bare", _cd[("conseq", "bare", "all")]["estimate"] / 100, _LS, "pcth")
+    put("ls_cq_chip", _cd[("conseq", "chip1", "all")]["estimate"] / 100, _LS, "pcth")
+# ---- A2: NLI and Claude oracles on the confirmed independent mutants (analysis/oracle_indep2)
+_O2 = ROOT / "analysis/oracle_indep2/summary.json"
+if _O2.exists():
+    _o2 = json.load(open(_O2))["oracles"]
+    for _kk, _nm in (("oi2_j", "gpt_judge"), ("oi2_n", "nli_primary"), ("oi2_c", "claude_change")):
+        for _s, _f in (("a", "mut_all"), ("b", "mut_lexblind"), ("f", "false_alarm")):
+            _r = _o2[_nm][_f]
+            put(f"{_kk}{_s}_k", _r["k"], _O2, "int"); put(f"{_kk}{_s}_n", _r["n"], _O2, "int"); put(f"{_kk}{_s}", _r["rate"], _O2)
+    put("oi2_ns_b_k", _o2["nli_secondary"]["mut_lexblind"]["k"], _O2, "int")
+    put("oi2_extra", _o2["claude_change"]["mcnemar_all"]["oracle_only"], _O2, "int")
+    put("oi2_n_mc_p", _o2["nli_primary"]["mcnemar_all"]["p"], _O2, "p3")
 
 
 def sha(p: Path) -> str:
